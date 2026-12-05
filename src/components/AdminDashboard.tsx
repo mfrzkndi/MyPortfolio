@@ -1101,7 +1101,17 @@ export function AdminDashboard({
                     Aktifkan <strong>Settings → Pages → Source: GitHub Actions</strong> di repository GitHub Anda.
                   </li>
                   <li>
-                    Tambahkan domain GitHub Pages Anda (misal <span className="font-mono text-xs">username.github.io</span>) di <strong>Firebase Console → Authentication → Settings → Authorized Domains</strong> agar tombol login admin Google berjalan di domain GitHub Pages.
+                    Tambahkan domain <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">mfrzkndi.github.io</span> di{' '}
+                    <a
+                      href="https://console.firebase.google.com/project/fifth-reference-sdrm3/authentication/settings"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-700 underline hover:text-blue-800"
+                    >
+                      Firebase Console → Authentication → Settings → Authorized Domains
+                    </a>{' '}
+                    agar login admin Google berjalan di{' '}
+                    <span className="font-mono text-xs">https://mfrzkndi.github.io/MyPortfolio/</span>.
                   </li>
                 </ol>
                 <div className="pt-3 border-t border-slate-200">
