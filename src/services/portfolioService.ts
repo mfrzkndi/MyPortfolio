@@ -21,6 +21,7 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   SCHEMA_LIMITS,
+  type KpiMetric,
   type PortfolioCategory,
   type PortfolioItem,
   type PortfolioItemInput,
@@ -186,7 +187,7 @@ export async function fetchPublicSections(): Promise<ProfileSection[]> {
     const q = query(
       collection(db, SECTIONS_COL),
       where('published', '==', true),
-      limit(60),
+      limit(80),
     );
     const snap = await getDocs(q);
     return snap.docs
@@ -220,7 +221,7 @@ function buildSanitizedSectionPayload(input: ProfileSectionInput) {
     sectionType: input.sectionType,
     title: sanitizeString(input.title, SCHEMA_LIMITS.section.titleMax),
     subtitle: sanitizeString(input.subtitle, SCHEMA_LIMITS.section.subtitleMax),
-    period: sanitizeString(input.period, SCHEMA_LIMITS.section.periodMax),
+    period: sanitizeString(input.period, SCHEMA_LIMITS.section.periodMax) || '-',
     location: sanitizeString(input.location, SCHEMA_LIMITS.section.locationMax),
     details: sanitizeString(input.details, SCHEMA_LIMITS.section.detailsMax),
     mediaUrl: sanitizeString(input.mediaUrl, SCHEMA_LIMITS.section.urlMax),
@@ -270,6 +271,22 @@ export async function deleteProfileSection(id: string): Promise<void> {
   }
 }
 
+function parseKpis(raw: unknown): KpiMetric[] {
+  if (!Array.isArray(raw)) return DEFAULT_SITE_PROFILE.kpis;
+  return raw
+    .map((entry) => {
+      if (entry && typeof entry === 'object') {
+        const rec = entry as Record<string, unknown>;
+        return {
+          value: String(rec.value ?? ''),
+          label: String(rec.label ?? ''),
+        };
+      }
+      return null;
+    })
+    .filter((item): item is KpiMetric => Boolean(item && item.value.trim()));
+}
+
 export async function fetchSiteProfile(): Promise<SiteProfile | null> {
   const path = `${SITE_PROFILE_COL}/main`;
   try {
@@ -277,6 +294,7 @@ export async function fetchSiteProfile(): Promise<SiteProfile | null> {
     if (!snap.exists()) return null;
     const d = snap.data();
     return {
+      brandName: String(d.brandName ?? DEFAULT_SITE_PROFILE.brandName),
       fullName: String(d.fullName ?? DEFAULT_SITE_PROFILE.fullName),
       roleTitle: String(d.roleTitle ?? DEFAULT_SITE_PROFILE.roleTitle),
       headline: String(d.headline ?? DEFAULT_SITE_PROFILE.headline),
@@ -286,10 +304,70 @@ export async function fetchSiteProfile(): Promise<SiteProfile | null> {
       phoneDisplay: String(d.phoneDisplay ?? DEFAULT_SITE_PROFILE.phoneDisplay),
       linkedinUrl: String(d.linkedinUrl ?? DEFAULT_SITE_PROFILE.linkedinUrl),
       avatarUrl: String(d.avatarUrl ?? ''),
+      cvUrl: String(d.cvUrl ?? DEFAULT_SITE_PROFILE.cvUrl),
+      heroOrgLabel: String(d.heroOrgLabel ?? DEFAULT_SITE_PROFILE.heroOrgLabel),
+      heroFocusValue: String(d.heroFocusValue ?? DEFAULT_SITE_PROFILE.heroFocusValue),
+      heroEducationValue: String(d.heroEducationValue ?? DEFAULT_SITE_PROFILE.heroEducationValue),
+      heroCertValue: String(d.heroCertValue ?? DEFAULT_SITE_PROFILE.heroCertValue),
+      heroStackValue: String(d.heroStackValue ?? DEFAULT_SITE_PROFILE.heroStackValue),
+      heroBadgeValue: String(d.heroBadgeValue ?? DEFAULT_SITE_PROFILE.heroBadgeValue),
+      kpis: parseKpis(d.kpis),
+      marqueeItems: Array.isArray(d.marqueeItems)
+        ? d.marqueeItems.map(String).filter(Boolean)
+        : DEFAULT_SITE_PROFILE.marqueeItems,
+      portfolioHeading: String(d.portfolioHeading ?? DEFAULT_SITE_PROFILE.portfolioHeading),
+      portfolioSubtitle: String(d.portfolioSubtitle ?? DEFAULT_SITE_PROFILE.portfolioSubtitle),
+      skillsSubtitle: String(d.skillsSubtitle ?? DEFAULT_SITE_PROFILE.skillsSubtitle),
+      languagesText: String(d.languagesText ?? DEFAULT_SITE_PROFILE.languagesText),
+      contactHeading: String(d.contactHeading ?? DEFAULT_SITE_PROFILE.contactHeading),
+      contactDescription: String(d.contactDescription ?? DEFAULT_SITE_PROFILE.contactDescription),
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }
+}
+
+export function buildSanitizedSiteProfilePayload(input: SiteProfile) {
+  const cleanKpis = input.kpis
+    .map((k) => ({
+      value: sanitizeString(k.value, SCHEMA_LIMITS.siteProfile.kpiValueMax),
+      label: sanitizeString(k.label, SCHEMA_LIMITS.siteProfile.kpiLabelMax),
+    }))
+    .filter((k) => k.value.length > 0 || k.label.length > 0)
+    .slice(0, SCHEMA_LIMITS.siteProfile.kpiMaxCount);
+
+  const cleanMarquee = input.marqueeItems
+    .map((m) => sanitizeString(m, SCHEMA_LIMITS.siteProfile.marqueeItemMax))
+    .filter(Boolean)
+    .slice(0, SCHEMA_LIMITS.siteProfile.marqueeMaxCount);
+
+  return {
+    brandName: sanitizeString(input.brandName, SCHEMA_LIMITS.siteProfile.brandNameMax) || DEFAULT_SITE_PROFILE.brandName,
+    fullName: sanitizeString(input.fullName, SCHEMA_LIMITS.siteProfile.fullNameMax),
+    roleTitle: sanitizeString(input.roleTitle, SCHEMA_LIMITS.siteProfile.roleTitleMax),
+    headline: sanitizeString(input.headline, SCHEMA_LIMITS.siteProfile.headlineMax),
+    summary: sanitizeString(input.summary, SCHEMA_LIMITS.siteProfile.summaryMax),
+    location: sanitizeString(input.location, SCHEMA_LIMITS.siteProfile.locationMax),
+    publicEmail: sanitizeString(input.publicEmail, SCHEMA_LIMITS.siteProfile.publicEmailMax),
+    phoneDisplay: sanitizeString(input.phoneDisplay, SCHEMA_LIMITS.siteProfile.phoneDisplayMax),
+    linkedinUrl: sanitizeString(input.linkedinUrl, SCHEMA_LIMITS.siteProfile.linkedinUrlMax),
+    avatarUrl: sanitizeString(input.avatarUrl, SCHEMA_LIMITS.siteProfile.avatarUrlMax),
+    cvUrl: sanitizeString(input.cvUrl, SCHEMA_LIMITS.siteProfile.cvUrlMax) || DEFAULT_SITE_PROFILE.cvUrl,
+    heroOrgLabel: sanitizeString(input.heroOrgLabel, SCHEMA_LIMITS.siteProfile.heroOrgMax),
+    heroFocusValue: sanitizeString(input.heroFocusValue, SCHEMA_LIMITS.siteProfile.heroFieldMax),
+    heroEducationValue: sanitizeString(input.heroEducationValue, SCHEMA_LIMITS.siteProfile.heroFieldMax),
+    heroCertValue: sanitizeString(input.heroCertValue, SCHEMA_LIMITS.siteProfile.heroFieldMax),
+    heroStackValue: sanitizeString(input.heroStackValue, SCHEMA_LIMITS.siteProfile.heroFieldMax),
+    heroBadgeValue: sanitizeString(input.heroBadgeValue, SCHEMA_LIMITS.siteProfile.heroBadgeMax),
+    kpis: cleanKpis,
+    marqueeItems: cleanMarquee,
+    portfolioHeading: sanitizeString(input.portfolioHeading, SCHEMA_LIMITS.siteProfile.headingMax),
+    portfolioSubtitle: sanitizeString(input.portfolioSubtitle, SCHEMA_LIMITS.siteProfile.subtitleMax),
+    skillsSubtitle: sanitizeString(input.skillsSubtitle, SCHEMA_LIMITS.siteProfile.subtitleMax),
+    languagesText: sanitizeString(input.languagesText, SCHEMA_LIMITS.siteProfile.languagesMax),
+    contactHeading: sanitizeString(input.contactHeading, SCHEMA_LIMITS.siteProfile.headingMax),
+    contactDescription: sanitizeString(input.contactDescription, SCHEMA_LIMITS.siteProfile.subtitleMax),
+  };
 }
 
 export async function saveSiteProfile(input: SiteProfile): Promise<void> {
@@ -298,15 +376,7 @@ export async function saveSiteProfile(input: SiteProfile): Promise<void> {
   const path = `${SITE_PROFILE_COL}/main`;
   try {
     await setDoc(doc(db, SITE_PROFILE_COL, 'main'), {
-      fullName: sanitizeString(input.fullName, SCHEMA_LIMITS.siteProfile.fullNameMax),
-      roleTitle: sanitizeString(input.roleTitle, SCHEMA_LIMITS.siteProfile.roleTitleMax),
-      headline: sanitizeString(input.headline, SCHEMA_LIMITS.siteProfile.headlineMax),
-      summary: sanitizeString(input.summary, SCHEMA_LIMITS.siteProfile.summaryMax),
-      location: sanitizeString(input.location, SCHEMA_LIMITS.siteProfile.locationMax),
-      publicEmail: sanitizeString(input.publicEmail, SCHEMA_LIMITS.siteProfile.publicEmailMax),
-      phoneDisplay: sanitizeString(input.phoneDisplay, SCHEMA_LIMITS.siteProfile.phoneDisplayMax),
-      linkedinUrl: sanitizeString(input.linkedinUrl, SCHEMA_LIMITS.siteProfile.linkedinUrlMax),
-      avatarUrl: sanitizeString(input.avatarUrl, SCHEMA_LIMITS.siteProfile.avatarUrlMax),
+      ...buildSanitizedSiteProfilePayload(input),
       updatedBy: uid,
       updatedAt: serverTimestamp(),
     });
@@ -316,57 +386,73 @@ export async function saveSiteProfile(input: SiteProfile): Promise<void> {
 }
 
 /**
- * Explicit user-triggered seed to populate Firestore with initial CV data
- * so the admin can edit/delete/attach media to CV items immediately.
+ * Explicit user-triggered sync to populate Firestore with any missing
+ * default CV items (portfolio projects, experience, education, certifications,
+ * trainings, achievements, skills, and siteProfile) without overwriting edits.
  */
 export async function seedInitialCvData(): Promise<{
   portfolioAdded: number;
   sectionsAdded: number;
+  profileInitialized: boolean;
 }> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Autentikasi admin diperlukan.');
 
+  const [existingPortfolioSnap, existingSectionsSnap, existingProfileSnap] =
+    await Promise.all([
+      getDocs(query(collection(db, PORTFOLIO_COL), limit(100))),
+      getDocs(query(collection(db, SECTIONS_COL), limit(100))),
+      getDoc(doc(db, SITE_PROFILE_COL, 'main')),
+    ]);
+
+  const existingPortfolioIds = new Set(existingPortfolioSnap.docs.map((d) => d.id));
+  const existingSectionIds = new Set(existingSectionsSnap.docs.map((d) => d.id));
+  const existingSectionTypes = new Set(
+    existingSectionsSnap.docs.map((d) => String(d.data().sectionType ?? '')),
+  );
+
   const batch = writeBatch(db);
   let portfolioAdded = 0;
   let sectionsAdded = 0;
+  let profileInitialized = false;
 
-  // Check existing portfolio items to avoid overwriting edits
-  const existingPortfolio = await getDocs(
-    query(collection(db, PORTFOLIO_COL), limit(1)),
-  );
-  if (existingPortfolio.empty) {
+  if (existingPortfolioSnap.empty) {
     for (const item of DEFAULT_PORTFOLIO_ITEMS) {
-      const ref = doc(db, PORTFOLIO_COL, item.id);
-      batch.set(ref, {
-        ...buildSanitizedPortfolioPayload({
-          title: item.title,
-          category: item.category,
-          period: item.period,
-          organization: item.organization,
-          summary: item.summary,
-          description: item.description,
-          impactMetric: item.impactMetric,
-          tools: item.tools,
-          coverImageUrl: item.coverImageUrl,
-          videoUrl: item.videoUrl,
-          galleryUrls: item.galleryUrls,
-          featured: item.featured,
-          published: item.published,
-          sortOrder: item.sortOrder,
-        }),
-        authorId: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      portfolioAdded++;
+      if (!existingPortfolioIds.has(item.id)) {
+        const ref = doc(db, PORTFOLIO_COL, item.id);
+        batch.set(ref, {
+          ...buildSanitizedPortfolioPayload({
+            title: item.title,
+            category: item.category,
+            period: item.period,
+            organization: item.organization,
+            summary: item.summary,
+            description: item.description,
+            impactMetric: item.impactMetric,
+            tools: item.tools,
+            coverImageUrl: item.coverImageUrl,
+            videoUrl: item.videoUrl,
+            galleryUrls: item.galleryUrls,
+            featured: item.featured,
+            published: item.published,
+            sortOrder: item.sortOrder,
+          }),
+          authorId: uid,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        portfolioAdded++;
+      }
     }
   }
 
-  const existingSections = await getDocs(
-    query(collection(db, SECTIONS_COL), limit(1)),
-  );
-  if (existingSections.empty) {
-    for (const sec of DEFAULT_PROFILE_SECTIONS) {
+  for (const sec of DEFAULT_PROFILE_SECTIONS) {
+    // Seed if section collection is completely empty OR if this sectionType hasn't been populated yet
+    const shouldSeedSection =
+      existingSectionsSnap.empty ||
+      (!existingSectionTypes.has(sec.sectionType) && !existingSectionIds.has(sec.id));
+
+    if (shouldSeedSection) {
       const ref = doc(db, SECTIONS_COL, sec.id);
       batch.set(ref, {
         ...buildSanitizedSectionPayload({
@@ -388,18 +474,22 @@ export async function seedInitialCvData(): Promise<{
     }
   }
 
-  const existingProfile = await getDoc(doc(db, SITE_PROFILE_COL, 'main'));
-  if (!existingProfile.exists()) {
+  if (!existingProfileSnap.exists()) {
     batch.set(doc(db, SITE_PROFILE_COL, 'main'), {
-      ...DEFAULT_SITE_PROFILE,
+      ...buildSanitizedSiteProfilePayload(DEFAULT_SITE_PROFILE),
       updatedBy: uid,
       updatedAt: serverTimestamp(),
     });
+    profileInitialized = true;
+  }
+
+  if (portfolioAdded === 0 && sectionsAdded === 0 && !profileInitialized) {
+    return { portfolioAdded: 0, sectionsAdded: 0, profileInitialized: false };
   }
 
   try {
     await batch.commit();
-    return { portfolioAdded, sectionsAdded };
+    return { portfolioAdded, sectionsAdded, profileInitialized };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'seedInitialCvData');
   }

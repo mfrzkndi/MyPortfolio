@@ -120,30 +120,30 @@
     },
     "ProfileSection": {
       "title": "ProfileSection",
-      "description": "Editable CV section entry such as experience, certification, training, or achievement.",
+      "description": "Editable CV section entry such as experience, education, certification, training, achievement, or skill group.",
       "type": "object",
       "properties": {
         "sectionType": {
           "type": "string",
-          "enum": ["experience", "certification", "training", "achievement"],
-          "description": "Type of CV record."
+          "enum": ["experience", "education", "certification", "training", "achievement", "skill"],
+          "description": "Type of CV or skill record."
         },
         "title": {
           "type": "string",
           "minLength": 2,
           "maxLength": 160,
-          "description": "Role, certification, course, or award title."
+          "description": "Role, degree, certification, course, award, or skill group title."
         },
         "subtitle": {
           "type": "string",
           "maxLength": 200,
-          "description": "Organization, issuer, or level."
+          "description": "Organization, university, issuer, or level."
         },
         "period": {
           "type": "string",
-          "minLength": 2,
+          "minLength": 1,
           "maxLength": 80,
-          "description": "Date or period."
+          "description": "Date, period, or GPA highlight."
         },
         "location": {
           "type": "string",
@@ -153,7 +153,7 @@
         "details": {
           "type": "string",
           "maxLength": 3000,
-          "description": "Description, outline, or key bullet points separated by newlines."
+          "description": "Description, outline, skill list, or key bullet points separated by newlines."
         },
         "mediaUrl": {
           "type": "string",
@@ -202,58 +202,36 @@
     },
     "SiteProfile": {
       "title": "SiteProfile",
-      "description": "Public portfolio header, summary bio, and public contact details editable by admin.",
+      "description": "Public portfolio header, hero card, KPIs, marquee ribbon, section intros, languages, and contact details editable by admin.",
       "type": "object",
       "properties": {
-        "fullName": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 120
-        },
-        "roleTitle": {
-          "type": "string",
-          "minLength": 2,
-          "maxLength": 140
-        },
-        "headline": {
-          "type": "string",
-          "minLength": 5,
-          "maxLength": 220
-        },
-        "summary": {
-          "type": "string",
-          "minLength": 10,
-          "maxLength": 1500
-        },
-        "location": {
-          "type": "string",
-          "maxLength": 120
-        },
-        "publicEmail": {
-          "type": "string",
-          "maxLength": 140
-        },
-        "phoneDisplay": {
-          "type": "string",
-          "maxLength": 40
-        },
-        "linkedinUrl": {
-          "type": "string",
-          "maxLength": 300
-        },
-        "avatarUrl": {
-          "type": "string",
-          "maxLength": 1200
-        },
-        "updatedBy": {
-          "type": "string",
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "maxLength": 128
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "brandName": { "type": "string", "maxLength": 60 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "roleTitle": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "headline": { "type": "string", "minLength": 5, "maxLength": 220 },
+        "summary": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "location": { "type": "string", "maxLength": 120 },
+        "publicEmail": { "type": "string", "maxLength": 140 },
+        "phoneDisplay": { "type": "string", "maxLength": 40 },
+        "linkedinUrl": { "type": "string", "maxLength": 300 },
+        "avatarUrl": { "type": "string", "maxLength": 1200 },
+        "cvUrl": { "type": "string", "maxLength": 1200 },
+        "heroOrgLabel": { "type": "string", "maxLength": 140 },
+        "heroFocusValue": { "type": "string", "maxLength": 100 },
+        "heroEducationValue": { "type": "string", "maxLength": 100 },
+        "heroCertValue": { "type": "string", "maxLength": 100 },
+        "heroStackValue": { "type": "string", "maxLength": 100 },
+        "heroBadgeValue": { "type": "string", "maxLength": 60 },
+        "kpis": { "type": "array", "description": "Up to 6 KPI objects ({ value, label })." },
+        "marqueeItems": { "type": "array", "description": "Up to 12 running text strings." },
+        "portfolioHeading": { "type": "string", "maxLength": 140 },
+        "portfolioSubtitle": { "type": "string", "maxLength": 400 },
+        "skillsSubtitle": { "type": "string", "maxLength": 400 },
+        "languagesText": { "type": "string", "maxLength": 240 },
+        "contactHeading": { "type": "string", "maxLength": 180 },
+        "contactDescription": { "type": "string", "maxLength": 500 },
+        "updatedBy": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "fullName",
@@ -274,24 +252,10 @@
       "description": "Explicitly authorized administrator record keyed by Firebase Auth UID.",
       "type": "object",
       "properties": {
-        "email": {
-          "type": "string",
-          "minLength": 3,
-          "maxLength": 160
-        },
-        "displayName": {
-          "type": "string",
-          "maxLength": 120
-        },
-        "grantedBy": {
-          "type": "string",
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "maxLength": 128
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
-        }
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "grantedBy": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "displayName", "grantedBy", "createdAt"]
     }
@@ -303,7 +267,7 @@
     },
     "/profileSections/{sectionId}": {
       "schema": { "$ref": "#/entities/ProfileSection" },
-      "description": "Editable CV entries (experience, certifications, training, achievements)."
+      "description": "Editable CV entries (experience, education, certifications, training, achievements, skill groups)."
     },
     "/siteProfile/{profileId}": {
       "schema": { "$ref": "#/entities/SiteProfile" },

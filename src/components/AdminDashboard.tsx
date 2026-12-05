@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -36,6 +36,7 @@ import {
 } from '../services/portfolioService';
 import {
   PORTFOLIO_CATEGORIES,
+  SCHEMA_LIMITS,
   SECTION_TYPES,
   validatePortfolioItemInput,
   validateProfileSectionInput,
@@ -60,6 +61,7 @@ interface AdminDashboardProps {
 }
 
 type AdminTab = 'portfolio' | 'sections' | 'profile';
+type SectionFilter = 'all' | SectionType;
 
 const EMPTY_PORTFOLIO_FORM: PortfolioItemInput = {
   title: '',
@@ -92,9 +94,11 @@ const EMPTY_SECTION_FORM: ProfileSectionInput = {
 
 const SECTION_LABELS: Record<SectionType, string> = {
   experience: 'Pengalaman Kerja',
+  education: 'Pendidikan',
   certification: 'Sertifikasi',
   training: 'Pelatihan / Kursus',
   achievement: 'Pencapaian / Prestasi',
+  skill: 'Keahlian / Skills',
 };
 
 export function AdminDashboard({
@@ -105,6 +109,7 @@ export function AdminDashboard({
   onDataChanged,
 }: AdminDashboardProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('portfolio');
+  const [sectionFilter, setSectionFilter] = useState<SectionFilter>('all');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState('');
 
@@ -112,6 +117,7 @@ export function AdminDashboard({
   const [sectionList, setSectionList] = useState<ProfileSection[]>([]);
   const [siteProfile, setSiteProfile] = useState<SiteProfile>(DEFAULT_SITE_PROFILE);
   const [loadingCloud, setLoadingCloud] = useState(false);
+  const [hasCloudProfile, setHasCloudProfile] = useState(false);
 
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
@@ -139,6 +145,7 @@ export function AdminDashboard({
   // Profile Save State
   const [savingProfile, setSavingProfile] = useState(false);
   const [seedingCv, setSeedingCv] = useState(false);
+  const [newMarqueeText, setNewMarqueeText] = useState('');
 
   // Delete Confirmation Modal
   const [confirmDelete, setConfirmDelete] = useState<{
@@ -158,7 +165,13 @@ export function AdminDashboard({
       ]);
       setPortfolioList(items);
       setSectionList(secs);
-      if (prof) setSiteProfile(prof);
+      if (prof) {
+        setSiteProfile(prof);
+        setHasCloudProfile(true);
+      } else {
+        setSiteProfile(DEFAULT_SITE_PROFILE);
+        setHasCloudProfile(false);
+      }
     } catch (err) {
       setStatusMessage({
         type: 'error',
@@ -174,6 +187,20 @@ export function AdminDashboard({
       void loadAdminData();
     }
   }, [authReady, user, isAdmin]);
+
+  const missingSectionTypes = useMemo(() => {
+    const present = new Set(sectionList.map((s) => s.sectionType));
+    return SECTION_TYPES.filter((st) => !present.has(st));
+  }, [sectionList]);
+
+  const needsInitialSync =
+    !loadingCloud &&
+    (portfolioList.length === 0 || missingSectionTypes.length > 0 || !hasCloudProfile);
+
+  const filteredSections = useMemo(() => {
+    if (sectionFilter === 'all') return sectionList;
+    return sectionList.filter((s) => s.sectionType === sectionFilter);
+  }, [sectionList, sectionFilter]);
 
   const handleLogin = async () => {
     setAuthError('');
@@ -346,10 +373,12 @@ export function AdminDashboard({
     }
   };
 
-  const openCreateSection = () => {
+  const openCreateSection = (presetType?: SectionType) => {
     setEditingSectionId(null);
     setSectionForm({
       ...EMPTY_SECTION_FORM,
+      sectionType: presetType || (sectionFilter === 'all' ? 'experience' : sectionFilter),
+      period: presetType === 'skill' ? 'Advanced' : '',
       sortOrder: (sectionList.length + 1) * 10,
     });
     setShowSectionForm(true);
@@ -373,9 +402,36 @@ export function AdminDashboard({
     setStatusMessage(null);
   };
 
+  const togglePublishSection = async (sec: ProfileSection) => {
+    try {
+      await updateProfileSection(sec.id, {
+        sectionType: sec.sectionType,
+        title: sec.title,
+        subtitle: sec.subtitle,
+        period: sec.period,
+        location: sec.location,
+        details: sec.details,
+        mediaUrl: sec.mediaUrl,
+        published: !sec.published,
+        sortOrder: sec.sortOrder,
+      });
+      await loadAdminData();
+      await onDataChanged();
+    } catch (err) {
+      setStatusMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Gagal mengubah status tampil entri.',
+      });
+    }
+  };
+
   const handleSaveSection = async (e: FormEvent) => {
     e.preventDefault();
-    const validationError = validateProfileSectionInput(sectionForm);
+    const normalizedForm: ProfileSectionInput = {
+      ...sectionForm,
+      period: sectionForm.period.trim() || '-',
+    };
+    const validationError = validateProfileSectionInput(normalizedForm);
     if (validationError) {
       setStatusMessage({ type: 'error', text: validationError });
       return;
@@ -385,11 +441,11 @@ export function AdminDashboard({
     setStatusMessage(null);
     try {
       if (editingSectionId) {
-        await updateProfileSection(editingSectionId, sectionForm);
-        setStatusMessage({ type: 'success', text: 'Entri CV berhasil diperbarui.' });
+        await updateProfileSection(editingSectionId, normalizedForm);
+        setStatusMessage({ type: 'success', text: 'Entri berhasil diperbarui.' });
       } else {
-        await createProfileSection(sectionForm);
-        setStatusMessage({ type: 'success', text: 'Entri CV baru berhasil ditambahkan.' });
+        await createProfileSection(normalizedForm);
+        setStatusMessage({ type: 'success', text: 'Entri baru berhasil ditambahkan.' });
       }
       setShowSectionForm(false);
       await loadAdminData();
@@ -397,7 +453,7 @@ export function AdminDashboard({
     } catch (err) {
       setStatusMessage({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Gagal menyimpan entri CV.',
+        text: err instanceof Error ? err.message : 'Gagal menyimpan entri.',
       });
     } finally {
       setSavingSection(false);
@@ -416,7 +472,11 @@ export function AdminDashboard({
     setStatusMessage(null);
     try {
       await saveSiteProfile(siteProfile);
-      setStatusMessage({ type: 'success', text: 'Profil utama berhasil disimpan ke cloud.' });
+      setStatusMessage({
+        type: 'success',
+        text: 'Seluruh pengaturan halaman utama, KPI, teks berjalan, dan kontak berhasil disimpan ke cloud.',
+      });
+      await loadAdminData();
       await onDataChanged();
     } catch (err) {
       setStatusMessage({
@@ -435,7 +495,7 @@ export function AdminDashboard({
       const res = await seedInitialCvData();
       setStatusMessage({
         type: 'success',
-        text: `Sinkronisasi selesai: ${res.portfolioAdded} proyek portofolio & ${res.sectionsAdded} entri CV ditambahkan ke Cloud Firestore.`,
+        text: `Sinkronisasi selesai: ${res.portfolioAdded} proyek portofolio & ${res.sectionsAdded} entri CV/Keahlian disalin ke Cloud Firestore.`,
       });
       await loadAdminData();
       await onDataChanged();
@@ -507,7 +567,7 @@ export function AdminDashboard({
                 Masuk ke Panel Admin
               </h1>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Halaman ini khusus untuk menambah, mengedit, dan menghapus konten portofolio serta lampiran foto atau video. Hanya akun administrator terverifikasi (
+                Halaman ini khusus untuk mengatur seluruh isi website, portofolio, pengalaman, pendidikan, keahlian, serta lampiran foto atau video. Hanya akun administrator terverifikasi (
                 <span className="font-mono text-xs text-slate-800">{PRIMARY_ADMIN_EMAIL}</span>
                 ) yang diizinkan.
               </p>
@@ -612,7 +672,7 @@ export function AdminDashboard({
                 activeTab === 'sections' ? 'text-blue-700 underline underline-offset-4' : 'hover:text-slate-900'
               }`}
             >
-              CV & Pengalaman
+              CV, Pendidikan & Keahlian
             </button>
             <button
               type="button"
@@ -621,7 +681,7 @@ export function AdminDashboard({
                 activeTab === 'profile' ? 'text-blue-700 underline underline-offset-4' : 'hover:text-slate-900'
               }`}
             >
-              Profil & Cloud
+              Hero, KPI, Teks & Kontak
             </button>
             <button
               type="button"
@@ -647,8 +707,8 @@ export function AdminDashboard({
           {(
             [
               { id: 'portfolio', label: 'Proyek & Media' },
-              { id: 'sections', label: 'CV & Pengalaman' },
-              { id: 'profile', label: 'Profil & Cloud' },
+              { id: 'sections', label: 'CV & Keahlian' },
+              { id: 'profile', label: 'Hero, KPI & Kontak' },
             ] as const
           ).map((t) => (
             <button
@@ -702,15 +762,15 @@ export function AdminDashboard({
           </div>
         )}
 
-        {/* Empty Cloud Prompt for First-Time Admin */}
-        {!loadingCloud && portfolioList.length === 0 && (
+        {/* Sync Missing Default Content to Cloud Prompt */}
+        {needsInitialSync && (
           <div className="bg-white border border-blue-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <h2 className="font-display text-lg font-semibold text-slate-900">
-                Database Cloud Masih Kosong
+                Salin Konten Bawaan ke Cloud Agar Bisa Diedit
               </h2>
               <p className="text-sm text-slate-600">
-                Saat ini tampilan publik memakai data bawaan CV. Klik tombol di samping untuk menyalin data CV awal ke Cloud Firestore agar bisa diedit atau dilampiri foto/video.
+                Sebagian konten bawaan website (seperti proyek, pendidikan, atau keahlian) belum tersimpan di Cloud Firestore. Klik tombol di samping untuk menyalin bagian yang belum ada tanpa menimpa data yang sudah Anda edit.
               </p>
             </div>
             <button
@@ -720,7 +780,7 @@ export function AdminDashboard({
               className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-700 text-white text-sm font-medium rounded-xl hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
               <Database className="w-4 h-4" aria-hidden="true" />
-              <span>{seedingCv ? 'Menyinkronkan...' : 'Salin Data CV ke Cloud'}</span>
+              <span>{seedingCv ? 'Menyinkronkan...' : 'Salin Konten ke Cloud'}</span>
             </button>
           </div>
         )}
@@ -755,7 +815,7 @@ export function AdminDashboard({
               <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-200">
                 {portfolioList.length === 0 ? (
                   <div className="p-8 text-center text-sm text-slate-500">
-                    Belum ada proyek tersimpan di cloud. Klik "Tambah Konten" atau "Salin Data CV ke Cloud".
+                    Belum ada proyek tersimpan di cloud. Klik &ldquo;Salin Konten ke Cloud&rdquo; di atas atau klik &ldquo;Tambah Konten&rdquo;.
                   </div>
                 ) : (
                   portfolioList.map((item) => (
@@ -846,35 +906,67 @@ export function AdminDashboard({
           </section>
         )}
 
-        {/* TAB 2: CV & PENGALAMAN */}
+        {/* TAB 2: CV, PENDIDIKAN & KEAHLIAN */}
         {activeTab === 'sections' && (
           <section className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h1 className="font-display text-2xl font-bold text-slate-900">
-                  Manajemen CV, Pengalaman & Sertifikasi
+                  Manajemen Pengalaman, Pendidikan, Sertifikasi & Keahlian
                 </h1>
                 <p className="text-sm text-slate-600">
-                  Kelola daftar pengalaman kerja, sertifikasi BNSP, pelatihan, dan prestasi yang tampil di portofolio.
+                  Kelola seluruh bagian riwayat karier, pendidikan, sertifikasi BNSP, pelatihan, prestasi, hingga daftar kompetensi teknis.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={openCreateSection}
+                onClick={() => openCreateSection()}
                 className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-700 text-white text-sm font-medium rounded-xl hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Tambah Entri CV</span>
+                <span>Tambah Entri</span>
               </button>
             </div>
 
+            {/* Category Filter Tabs */}
+            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-200/70 rounded-xl w-fit">
+              <button
+                type="button"
+                onClick={() => setSectionFilter('all')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                  sectionFilter === 'all'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Semua ({sectionList.length})
+              </button>
+              {SECTION_TYPES.map((st) => {
+                const count = sectionList.filter((s) => s.sectionType === st).length;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setSectionFilter(st)}
+                    className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                      sectionFilter === st
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {SECTION_LABELS[st]} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-200">
-              {sectionList.length === 0 ? (
+              {filteredSections.length === 0 ? (
                 <div className="p-8 text-center text-sm text-slate-500">
-                  Belum ada entri CV di cloud. Klik "Tambah Entri CV" atau gunakan tombol salin data awal.
+                  Belum ada entri pada kategori ini. Klik &ldquo;Salin Konten ke Cloud&rdquo; di atas atau &ldquo;Tambah Entri&rdquo;.
                 </div>
               ) : (
-                sectionList.map((sec) => (
+                filteredSections.map((sec) => (
                   <div
                     key={sec.id}
                     className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -887,17 +979,31 @@ export function AdminDashboard({
                         <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">{sec.period}</span>
                         <span aria-hidden="true">·</span>
-                        <span className={sec.published ? 'text-emerald-700' : 'text-amber-700'}>
+                        <span className={sec.published ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
                           {sec.published ? 'Publik' : 'Draft'}
                         </span>
                       </div>
                       <h3 className="font-display text-base font-semibold text-slate-900">
                         {sec.title}
                       </h3>
-                      <p className="text-xs text-slate-600">{sec.subtitle}</p>
+                      <p className="text-xs text-slate-600 line-clamp-1">
+                        {sec.subtitle || sec.details.replace(/\n/g, ' · ')}
+                      </p>
                     </div>
 
                     <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => togglePublishSection(sec)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        {sec.published ? (
+                          <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>{sec.published ? 'Sembunyikan' : 'Tampilkan'}</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => openEditSection(sec)}
@@ -928,177 +1034,491 @@ export function AdminDashboard({
           </section>
         )}
 
-        {/* TAB 3: PROFIL & CLOUD SETTINGS */}
+        {/* TAB 3: HERO, KPI, TEKS BERJALAN, BAHASA & KONTAK */}
         {activeTab === 'profile' && (
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <form
               onSubmit={handleSaveProfile}
-              className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-5"
+              className="lg:col-span-8 space-y-6"
             >
-              <div>
-                <h1 className="font-display text-2xl font-bold text-slate-900">
-                  Profil Utama & Kontak
-                </h1>
-                <p className="text-sm text-slate-600 mt-1">
-                  Perubahan di sini akan langsung memperbarui bagian Hero dan Kontak di halaman publik.
-                </p>
-              </div>
+              {/* Card 1: Identitas & Hero Utama */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-5">
+                <div>
+                  <h1 className="font-display text-2xl font-bold text-slate-900">
+                    Hero, Identitas & Foto Profil
+                  </h1>
+                  <p className="text-sm text-slate-600 mt-1">
+                    Atur judul utama, ringkasan pembuka, nama navbar, dan kartu profil di bagian atas halaman.
+                  </p>
+                </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium text-slate-700">Nama Lengkap</span>
-                  <input
-                    type="text"
-                    required
-                    value={siteProfile.fullName}
-                    onChange={(e) =>
-                      setSiteProfile({ ...siteProfile, fullName: e.target.value })
-                    }
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                </label>
-                <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium text-slate-700">Jabatan / Peran</span>
-                  <input
-                    type="text"
-                    required
-                    value={siteProfile.roleTitle}
-                    onChange={(e) =>
-                      setSiteProfile({ ...siteProfile, roleTitle: e.target.value })
-                    }
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                </label>
-              </div>
-
-              <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">Headline Utama</span>
-                <input
-                  type="text"
-                  required
-                  value={siteProfile.headline}
-                  onChange={(e) =>
-                    setSiteProfile({ ...siteProfile, headline: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-              </label>
-
-              <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">Ringkasan Profil</span>
-                <textarea
-                  rows={4}
-                  required
-                  value={siteProfile.summary}
-                  onChange={(e) =>
-                    setSiteProfile({ ...siteProfile, summary: e.target.value })
-                  }
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-              </label>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium text-slate-700">Lokasi</span>
-                  <input
-                    type="text"
-                    value={siteProfile.location}
-                    onChange={(e) =>
-                      setSiteProfile({ ...siteProfile, location: e.target.value })
-                    }
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                </label>
-                <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium text-slate-700">Email Publik</span>
-                  <input
-                    type="email"
-                    value={siteProfile.publicEmail}
-                    onChange={(e) =>
-                      setSiteProfile({ ...siteProfile, publicEmail: e.target.value })
-                    }
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                </label>
-                <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium text-slate-700">Nomor Telepon</span>
-                  <input
-                    type="text"
-                    value={siteProfile.phoneDisplay}
-                    onChange={(e) =>
-                      setSiteProfile({ ...siteProfile, phoneDisplay: e.target.value })
-                    }
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                </label>
-                <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium text-slate-700">URL LinkedIn</span>
-                  <input
-                    type="url"
-                    value={siteProfile.linkedinUrl}
-                    onChange={(e) =>
-                      setSiteProfile({ ...siteProfile, linkedinUrl: e.target.value })
-                    }
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                </label>
-              </div>
-
-              <div className="space-y-2">
-                <span className="block text-sm font-medium text-slate-700">
-                  Foto Profil Hero (Opsional)
-                </span>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="url"
-                    placeholder="Tempel URL foto atau unggah file..."
-                    value={siteProfile.avatarUrl}
-                    onChange={(e) =>
-                      setSiteProfile({ ...siteProfile, avatarUrl: e.target.value })
-                    }
-                    className="flex-1 px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-                  />
-                  <label className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-200 cursor-pointer shrink-0">
-                    <Upload className="w-4 h-4" aria-hidden="true" />
-                    <span>
-                      {uploadTarget === 'avatar' && uploadPercent !== null
-                        ? `${uploadPercent}%`
-                        : 'Unggah Foto'}
-                    </span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <label className="block space-y-1.5 text-sm">
+                    <span className="font-medium text-slate-700">Nama Brand (Navbar)</span>
                     <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => void handleFileUpload(e, 'images', 'avatar')}
-                      className="hidden"
+                      type="text"
+                      value={siteProfile.brandName}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, brandName: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm">
+                    <span className="font-medium text-slate-700">Nama Lengkap</span>
+                    <input
+                      type="text"
+                      required
+                      value={siteProfile.fullName}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, fullName: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm sm:col-span-2">
+                    <span className="font-medium text-slate-700">Jabatan / Peran</span>
+                    <input
+                      type="text"
+                      required
+                      value={siteProfile.roleTitle}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, roleTitle: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
                     />
                   </label>
                 </div>
+
+                <label className="block space-y-1.5 text-sm">
+                  <span className="font-medium text-slate-700">Headline Utama</span>
+                  <input
+                    type="text"
+                    required
+                    value={siteProfile.headline}
+                    onChange={(e) =>
+                      setSiteProfile({ ...siteProfile, headline: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </label>
+
+                <label className="block space-y-1.5 text-sm">
+                  <span className="font-medium text-slate-700">Ringkasan Profil</span>
+                  <textarea
+                    rows={4}
+                    required
+                    value={siteProfile.summary}
+                    onChange={(e) =>
+                      setSiteProfile({ ...siteProfile, summary: e.target.value })
+                    }
+                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  />
+                </label>
+
+                <div className="space-y-2">
+                  <span className="block text-sm font-medium text-slate-700">
+                    Foto Profil Hero (Jika diisi, menggantikan kartu profil gelap di kanan)
+                  </span>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="url"
+                      placeholder="Tempel URL foto atau unggah file..."
+                      value={siteProfile.avatarUrl}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, avatarUrl: e.target.value })
+                      }
+                      className="flex-1 px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    />
+                    <label className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-200 cursor-pointer shrink-0">
+                      <Upload className="w-4 h-4" aria-hidden="true" />
+                      <span>
+                        {uploadTarget === 'avatar' && uploadPercent !== null
+                          ? `${uploadPercent}%`
+                          : 'Unggah Foto'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => void handleFileUpload(e, 'images', 'avatar')}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Kartu Profil Kanan */}
+                <div className="pt-4 border-t border-slate-200 space-y-4">
+                  <h2 className="font-display text-base font-semibold text-slate-900">
+                    Isi Kartu Profil Kanan (Saat Tanpa Foto Profil)
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label className="block space-y-1 text-xs">
+                      <span className="font-medium text-slate-700">Organisasi / Tempat Kerja</span>
+                      <input
+                        type="text"
+                        value={siteProfile.heroOrgLabel}
+                        onChange={(e) =>
+                          setSiteProfile({ ...siteProfile, heroOrgLabel: e.target.value })
+                        }
+                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                      />
+                    </label>
+                    <label className="block space-y-1 text-xs">
+                      <span className="font-medium text-slate-700">Fokus Utama</span>
+                      <input
+                        type="text"
+                        value={siteProfile.heroFocusValue}
+                        onChange={(e) =>
+                          setSiteProfile({ ...siteProfile, heroFocusValue: e.target.value })
+                        }
+                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                      />
+                    </label>
+                    <label className="block space-y-1 text-xs">
+                      <span className="font-medium text-slate-700">Pendidikan Singkat</span>
+                      <input
+                        type="text"
+                        value={siteProfile.heroEducationValue}
+                        onChange={(e) =>
+                          setSiteProfile({ ...siteProfile, heroEducationValue: e.target.value })
+                        }
+                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                      />
+                    </label>
+                    <label className="block space-y-1 text-xs">
+                      <span className="font-medium text-slate-700">Sertifikasi Singkat</span>
+                      <input
+                        type="text"
+                        value={siteProfile.heroCertValue}
+                        onChange={(e) =>
+                          setSiteProfile({ ...siteProfile, heroCertValue: e.target.value })
+                        }
+                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                      />
+                    </label>
+                    <label className="block space-y-1 text-xs">
+                      <span className="font-medium text-slate-700">Stack Inti</span>
+                      <input
+                        type="text"
+                        value={siteProfile.heroStackValue}
+                        onChange={(e) =>
+                          setSiteProfile({ ...siteProfile, heroStackValue: e.target.value })
+                        }
+                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                      />
+                    </label>
+                    <label className="block space-y-1 text-xs">
+                      <span className="font-medium text-slate-700">Label Pojok Bawah (misal TOEP 510)</span>
+                      <input
+                        type="text"
+                        value={siteProfile.heroBadgeValue}
+                        onChange={(e) =>
+                          setSiteProfile({ ...siteProfile, heroBadgeValue: e.target.value })
+                        }
+                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                      />
+                    </label>
+                  </div>
+                </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="px-6 py-3 bg-blue-700 text-white text-sm font-medium rounded-xl hover:bg-blue-800 transition-colors disabled:opacity-60 cursor-pointer"
-              >
-                {savingProfile ? 'Menyimpan...' : 'Simpan Profil'}
-              </button>
+              {/* Card 2: 4 Kartu KPI */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-4">
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <h2 className="font-display text-lg font-semibold text-slate-900">
+                      Kartu KPI Utama (Di Bawah Hero)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Maksimal {SCHEMA_LIMITS.siteProfile.kpiMaxCount} metrik ringkasan.
+                    </p>
+                  </div>
+                  {siteProfile.kpis.length < SCHEMA_LIMITS.siteProfile.kpiMaxCount && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setSiteProfile((prev) => ({
+                          ...prev,
+                          kpis: [...prev.kpis, { value: 'Baru', label: 'Keterangan KPI' }],
+                        }))
+                      }
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Tambah KPI</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-3">
+                  {siteProfile.kpis.map((kpi, idx) => (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-3 bg-slate-50 border border-slate-200 rounded-xl"
+                    >
+                      <input
+                        type="text"
+                        value={kpi.value}
+                        placeholder="Angka / Nilai"
+                        onChange={(e) => {
+                          const next = [...siteProfile.kpis];
+                          next[idx] = { ...next[idx], value: e.target.value };
+                          setSiteProfile({ ...siteProfile, kpis: next });
+                        }}
+                        className="sm:col-span-4 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium"
+                      />
+                      <input
+                        type="text"
+                        value={kpi.label}
+                        placeholder="Keterangan singkat"
+                        onChange={(e) => {
+                          const next = [...siteProfile.kpis];
+                          next[idx] = { ...next[idx], label: e.target.value };
+                          setSiteProfile({ ...siteProfile, kpis: next });
+                        }}
+                        className="sm:col-span-7 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSiteProfile((prev) => ({
+                            ...prev,
+                            kpis: prev.kpis.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        aria-label={`Hapus KPI ${idx + 1}`}
+                        className="sm:col-span-1 h-9 flex items-center justify-center text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Card 3: Teks Berjalan (Marquee) */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-4">
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-slate-900">
+                    Teks Berjalan (Marquee Kanan ke Kiri)
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Daftar kata kunci yang berjalan di pita pemisah halaman (maksimal {SCHEMA_LIMITS.siteProfile.marqueeMaxCount} item).
+                  </p>
+                </div>
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newMarqueeText}
+                    onChange={(e) => setNewMarqueeText(e.target.value)}
+                    placeholder="Tambah topik teks berjalan..."
+                    className="flex-1 px-3.5 py-2 border border-slate-200 rounded-xl text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const clean = newMarqueeText.trim();
+                      if (!clean || siteProfile.marqueeItems.length >= SCHEMA_LIMITS.siteProfile.marqueeMaxCount) {
+                        return;
+                      }
+                      setSiteProfile((prev) => ({
+                        ...prev,
+                        marqueeItems: [...prev.marqueeItems, clean],
+                      }));
+                      setNewMarqueeText('');
+                    }}
+                    className="px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-xl hover:bg-slate-800 cursor-pointer shrink-0"
+                  >
+                    Tambah
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {siteProfile.marqueeItems.map((item, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={item}
+                        onChange={(e) => {
+                          const next = [...siteProfile.marqueeItems];
+                          next[idx] = e.target.value;
+                          setSiteProfile({ ...siteProfile, marqueeItems: next });
+                        }}
+                        className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSiteProfile((prev) => ({
+                            ...prev,
+                            marqueeItems: prev.marqueeItems.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        aria-label={`Hapus item marquee ${idx + 1}`}
+                        className="p-2 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Card 4: Judul Seksi, Bahasa, CV & Kontak */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-5">
+                <h2 className="font-display text-lg font-semibold text-slate-900">
+                  Teks Seksi, Bahasa, Kontak & File CV
+                </h2>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <label className="block space-y-1.5 text-sm sm:col-span-2">
+                    <span className="font-medium text-slate-700">Judul Seksi Portofolio</span>
+                    <input
+                      type="text"
+                      value={siteProfile.portfolioHeading}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, portfolioHeading: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm sm:col-span-2">
+                    <span className="font-medium text-slate-700">Subjudul Seksi Portofolio</span>
+                    <textarea
+                      rows={2}
+                      value={siteProfile.portfolioSubtitle}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, portfolioSubtitle: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm sm:col-span-2">
+                    <span className="font-medium text-slate-700">Subjudul Seksi Keahlian</span>
+                    <input
+                      type="text"
+                      value={siteProfile.skillsSubtitle}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, skillsSubtitle: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm sm:col-span-2">
+                    <span className="font-medium text-slate-700">Bahasa yang Dikuasai</span>
+                    <input
+                      type="text"
+                      value={siteProfile.languagesText}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, languagesText: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm sm:col-span-2">
+                    <span className="font-medium text-slate-700">Judul Seksi Kontak</span>
+                    <input
+                      type="text"
+                      value={siteProfile.contactHeading}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, contactHeading: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm sm:col-span-2">
+                    <span className="font-medium text-slate-700">Deskripsi Ajakan Kontak</span>
+                    <textarea
+                      rows={2}
+                      value={siteProfile.contactDescription}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, contactDescription: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                    />
+                  </label>
+
+                  <label className="block space-y-1.5 text-sm">
+                    <span className="font-medium text-slate-700">Lokasi</span>
+                    <input
+                      type="text"
+                      value={siteProfile.location}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, location: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm">
+                    <span className="font-medium text-slate-700">Email Publik</span>
+                    <input
+                      type="email"
+                      value={siteProfile.publicEmail}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, publicEmail: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm">
+                    <span className="font-medium text-slate-700">Nomor Telepon</span>
+                    <input
+                      type="text"
+                      value={siteProfile.phoneDisplay}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, phoneDisplay: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm">
+                    <span className="font-medium text-slate-700">URL LinkedIn</span>
+                    <input
+                      type="url"
+                      value={siteProfile.linkedinUrl}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, linkedinUrl: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm sm:col-span-2">
+                    <span className="font-medium text-slate-700">Tautan File CV (PDF)</span>
+                    <input
+                      type="text"
+                      value={siteProfile.cvUrl}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, cvUrl: e.target.value })
+                      }
+                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-mono text-xs"
+                    />
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingProfile}
+                  className="px-6 py-3 bg-blue-700 text-white text-sm font-medium rounded-xl hover:bg-blue-800 transition-colors disabled:opacity-60 cursor-pointer"
+                >
+                  {savingProfile ? 'Menyimpan...' : 'Simpan Seluruh Pengaturan Halaman'}
+                </button>
+              </div>
             </form>
 
             {/* Cloud & GitHub Pages Guide */}
-            <aside className="lg:col-span-5 space-y-6">
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+            <aside className="lg:col-span-4 space-y-6">
+              <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 sticky top-24">
                 <h2 className="font-display text-lg font-semibold text-slate-900">
                   Sinkronisasi & Hosting GitHub Pages
                 </h2>
                 <p className="text-sm text-slate-600 leading-relaxed">
-                  Aplikasi ini dibangun sebagai Static SPA dengan Cloud Firestore dan Firebase Auth sehingga kompatibel penuh dengan hosting gratis di GitHub Pages.
+                  Seluruh konten yang Anda ubah di panel admin tersimpan di Cloud Firestore dan langsung tampil tanpa perlu deploy ulang GitHub Pages.
                 </p>
                 <ol className="text-sm text-slate-700 space-y-2.5 list-decimal pl-5">
                   <li>
-                    Push kode ke repository GitHub branch <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">main</span>. Workflow GitHub Actions sudah disiapkan di <span className="font-mono text-xs">.github/workflows/deploy.yml</span>.
-                  </li>
-                  <li>
-                    Aktifkan <strong>Settings → Pages → Source: GitHub Actions</strong> di repository GitHub Anda.
+                    Pastikan <strong>Settings → Pages → Source</strong> di repository GitHub Anda disetel ke <strong>GitHub Actions</strong>.
                   </li>
                   <li>
                     Tambahkan domain <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">mfrzkndi.github.io</span> di{' '}
@@ -1108,9 +1528,9 @@ export function AdminDashboard({
                       rel="noopener noreferrer"
                       className="text-blue-700 underline hover:text-blue-800"
                     >
-                      Firebase Console → Authentication → Settings → Authorized Domains
+                      Firebase Console → Authentication → Authorized Domains
                     </a>{' '}
-                    agar login admin Google berjalan di{' '}
+                    agar login admin berjalan di{' '}
                     <span className="font-mono text-xs">https://mfrzkndi.github.io/MyPortfolio/</span>.
                   </li>
                 </ol>
@@ -1121,7 +1541,7 @@ export function AdminDashboard({
                     disabled={seedingCv}
                     className="w-full py-2.5 px-4 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
                   >
-                    {seedingCv ? 'Menyinkronkan...' : 'Sinkronkan Data Awal CV (Jika Belum Ada)'}
+                    {seedingCv ? 'Menyinkronkan...' : 'Salin Konten Bawaan yang Belum Ada'}
                   </button>
                 </div>
               </div>
@@ -1511,11 +1931,11 @@ export function AdminDashboard({
         >
           <form
             onSubmit={handleSaveSection}
-            className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 sm:p-8 space-y-5 my-auto"
+            className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 sm:p-8 space-y-5 my-auto max-h-[90vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-slate-200 pb-4">
               <h2 className="font-display text-xl font-bold text-slate-900">
-                {editingSectionId ? 'Edit Entri CV' : 'Tambah Entri CV'}
+                {editingSectionId ? 'Edit Entri CV / Keahlian' : 'Tambah Entri CV / Keahlian'}
               </h2>
               <button
                 type="button"
@@ -1548,7 +1968,11 @@ export function AdminDashboard({
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">Periode / Tanggal</span>
+                <span className="font-medium text-slate-700">
+                  {sectionForm.sectionType === 'skill'
+                    ? 'Label Tingkat (misal: Advanced)'
+                    : 'Periode / Tahun'}
+                </span>
                 <input
                   type="text"
                   required
@@ -1561,7 +1985,13 @@ export function AdminDashboard({
               </label>
 
               <label className="block space-y-1.5 text-sm sm:col-span-2">
-                <span className="font-medium text-slate-700">Judul / Jabatan / Sertifikat</span>
+                <span className="font-medium text-slate-700">
+                  {sectionForm.sectionType === 'skill'
+                    ? 'Nama Kelompok Keahlian (misal: Data & Analytics)'
+                    : sectionForm.sectionType === 'education'
+                      ? 'Gelar & Program Studi'
+                      : 'Judul / Jabatan / Sertifikat'}
+                </span>
                 <input
                   type="text"
                   required
@@ -1574,7 +2004,13 @@ export function AdminDashboard({
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">Perusahaan / Penyelenggara</span>
+                <span className="font-medium text-slate-700">
+                  {sectionForm.sectionType === 'education'
+                    ? 'Nama Universitas / Institusi'
+                    : sectionForm.sectionType === 'skill'
+                      ? 'Subjudul (Opsional)'
+                      : 'Perusahaan / Penyelenggara'}
+                </span>
                 <input
                   type="text"
                   value={sectionForm.subtitle}
@@ -1600,7 +2036,11 @@ export function AdminDashboard({
 
             <label className="block space-y-1.5 text-sm">
               <span className="font-medium text-slate-700">
-                Detail / Poin Tugas (pisahkan tiap poin dengan baris baru)
+                {sectionForm.sectionType === 'skill'
+                  ? 'Daftar Keahlian (pisahkan tiap item dengan baris baru atau koma)'
+                  : sectionForm.sectionType === 'education'
+                    ? 'IPK / Keterangan Akademik'
+                    : 'Detail / Poin Tugas (pisahkan tiap poin dengan baris baru)'}
               </span>
               <textarea
                 rows={4}
@@ -1612,41 +2052,43 @@ export function AdminDashboard({
               />
             </label>
 
-            <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-slate-700">
-                Lampiran Foto Sertifikat / Video Dokumentasi (Opsional)
-              </span>
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="url"
-                  value={sectionForm.mediaUrl}
-                  onChange={(e) =>
-                    setSectionForm({ ...sectionForm, mediaUrl: e.target.value })
-                  }
-                  placeholder="URL foto atau video..."
-                  className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
-                />
-                <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-200 cursor-pointer shrink-0">
-                  <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>
-                    {uploadTarget === 'sectionMedia' && uploadPercent !== null
-                      ? `${uploadPercent}%`
-                      : 'Unggah File'}
-                  </span>
+            {sectionForm.sectionType !== 'skill' && (
+              <div className="space-y-1.5">
+                <span className="block text-xs font-medium text-slate-700">
+                  Lampiran Foto Sertifikat / Video Dokumentasi (Opsional)
+                </span>
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input
-                    type="file"
-                    accept="image/*,video/mp4,video/webm"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const folder = file.type.startsWith('video/') ? 'videos' : 'images';
-                      void handleFileUpload(e, folder, 'sectionMedia');
-                    }}
-                    className="hidden"
+                    type="url"
+                    value={sectionForm.mediaUrl}
+                    onChange={(e) =>
+                      setSectionForm({ ...sectionForm, mediaUrl: e.target.value })
+                    }
+                    placeholder="URL foto atau video..."
+                    className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
-                </label>
+                  <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-200 cursor-pointer shrink-0">
+                    <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>
+                      {uploadTarget === 'sectionMedia' && uploadPercent !== null
+                        ? `${uploadPercent}%`
+                        : 'Unggah File'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*,video/mp4,video/webm"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const folder = file.type.startsWith('video/') ? 'videos' : 'images';
+                        void handleFileUpload(e, folder, 'sectionMedia');
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex items-center justify-between gap-4">
               <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
@@ -1711,7 +2153,7 @@ export function AdminDashboard({
               Konfirmasi Hapus Konten
             </h2>
             <p className="text-sm text-slate-600">
-              Apakah Anda yakin ingin menghapus <strong className="text-slate-900">"{confirmDelete.title}"</strong> secara permanen dari database cloud?
+              Apakah Anda yakin ingin menghapus <strong className="text-slate-900">&ldquo;{confirmDelete.title}&rdquo;</strong> secara permanen dari database cloud?
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button

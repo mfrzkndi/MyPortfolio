@@ -14,10 +14,7 @@ import {
   Phone,
   X,
 } from 'lucide-react';
-import {
-  CV_PDF_PATH,
-  SKILL_GROUPS,
-} from '../data/defaultPortfolio';
+import { CV_PDF_PATH } from '../data/defaultPortfolio';
 import {
   PORTFOLIO_CATEGORIES,
   type PortfolioCategory,
@@ -65,6 +62,10 @@ export function PortfolioView({
     () => sections.filter((s) => s.sectionType === 'experience'),
     [sections],
   );
+  const educations = useMemo(
+    () => sections.filter((s) => s.sectionType === 'education'),
+    [sections],
+  );
   const certifications = useMemo(
     () => sections.filter((s) => s.sectionType === 'certification'),
     [sections],
@@ -77,6 +78,23 @@ export function PortfolioView({
     () => sections.filter((s) => s.sectionType === 'achievement'),
     [sections],
   );
+  const skillGroups = useMemo(
+    () => sections.filter((s) => s.sectionType === 'skill'),
+    [sections],
+  );
+
+  const initials = useMemo(() => {
+    const parts = profile.fullName.trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'MF';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }, [profile.fullName]);
+
+  const resolvedCvUrl = profile.cvUrl?.trim() || CV_PDF_PATH;
+  const linkedinLabel = useMemo(() => {
+    const cleaned = profile.linkedinUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+    return cleaned || 'LinkedIn';
+  }, [profile.linkedinUrl]);
 
   const scrollToSection = (id: string) => {
     setMobileMenuOpen(false);
@@ -100,7 +118,7 @@ export function PortfolioView({
             }}
             className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0"
           >
-            Muhammad Fahmi
+            {profile.brandName || profile.fullName}
           </a>
 
           {/* Zone 2: Concise single-line nav links */}
@@ -160,8 +178,10 @@ export function PortfolioView({
           {/* Zone 3: 1 primary action */}
           <div className="flex items-center gap-3 shrink-0">
             <a
-              href={CV_PDF_PATH}
+              href={resolvedCvUrl}
               download="CV_Muhammad_Fahmi_Rizkiandi.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
               className="hidden sm:inline-flex items-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -208,8 +228,10 @@ export function PortfolioView({
               Halaman Admin
             </button>
             <a
-              href={CV_PDF_PATH}
+              href={resolvedCvUrl}
               download="CV_Muhammad_Fahmi_Rizkiandi.pdf"
+              target="_blank"
+              rel="noopener noreferrer"
               className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-slate-900 text-white text-sm font-medium rounded-lg"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
@@ -245,7 +267,7 @@ export function PortfolioView({
                   Jelajahi Portofolio
                 </button>
                 <a
-                  href={`#kontak`}
+                  href="#kontak"
                   onClick={(e) => {
                     e.preventDefault();
                     scrollToSection('kontak');
@@ -255,7 +277,7 @@ export function PortfolioView({
                   Hubungi Saya
                 </a>
                 <a
-                  href={CV_PDF_PATH}
+                  href={resolvedCvUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 hover:text-blue-700 transition-colors ml-auto sm:ml-2 whitespace-nowrap shrink-0"
@@ -289,32 +311,50 @@ export function PortfolioView({
                         <h2 className="font-display text-2xl font-semibold tracking-tight">
                           {profile.fullName}
                         </h2>
-                        <p className="text-sm text-slate-300 mt-1">
-                          PT Pamapersada Nusantara · KPC Sangatta
-                        </p>
+                        {profile.heroOrgLabel && (
+                          <p className="text-sm text-slate-300 mt-1">
+                            {profile.heroOrgLabel}
+                          </p>
+                        )}
                       </div>
                       <div className="w-12 h-12 rounded-xl bg-blue-600/20 border border-blue-500/30 flex items-center justify-center font-display text-lg font-bold text-blue-300 shrink-0">
-                        MF
+                        {initials}
                       </div>
                     </div>
 
                     <div className="my-6 space-y-3 border-y border-slate-800 py-5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-400">Fokus Utama</span>
-                        <span className="text-slate-100 font-medium">Operations Research & BI</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-400">Pendidikan</span>
-                        <span className="text-slate-100 font-medium">S1 Teknik Industri (UMS)</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-400">Sertifikasi</span>
-                        <span className="text-slate-100 font-medium">BNSP POP Pertambangan</span>
-                      </div>
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="text-slate-400">Stack Inti</span>
-                        <span className="font-mono text-blue-300">SQL · Power BI · Python</span>
-                      </div>
+                      {profile.heroFocusValue && (
+                        <div className="flex items-center justify-between text-xs gap-4">
+                          <span className="text-slate-400">Fokus Utama</span>
+                          <span className="text-slate-100 font-medium text-right">
+                            {profile.heroFocusValue}
+                          </span>
+                        </div>
+                      )}
+                      {profile.heroEducationValue && (
+                        <div className="flex items-center justify-between text-xs gap-4">
+                          <span className="text-slate-400">Pendidikan</span>
+                          <span className="text-slate-100 font-medium text-right">
+                            {profile.heroEducationValue}
+                          </span>
+                        </div>
+                      )}
+                      {profile.heroCertValue && (
+                        <div className="flex items-center justify-between text-xs gap-4">
+                          <span className="text-slate-400">Sertifikasi</span>
+                          <span className="text-slate-100 font-medium text-right">
+                            {profile.heroCertValue}
+                          </span>
+                        </div>
+                      )}
+                      {profile.heroStackValue && (
+                        <div className="flex items-center justify-between text-xs gap-4">
+                          <span className="text-slate-400">Stack Inti</span>
+                          <span className="font-mono text-blue-300 text-right">
+                            {profile.heroStackValue}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between text-xs text-slate-400">
@@ -322,7 +362,11 @@ export function PortfolioView({
                         <MapPin className="w-3.5 h-3.5 text-blue-400" aria-hidden="true" />
                         <span>{profile.location}</span>
                       </span>
-                      <span className="font-mono tabular-nums text-slate-300">TOEP 510</span>
+                      {profile.heroBadgeValue && (
+                        <span className="font-mono tabular-nums text-slate-300">
+                          {profile.heroBadgeValue}
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}
@@ -330,77 +374,63 @@ export function PortfolioView({
             </div>
           </div>
 
-          {/* Full-width 4-Column KPI Strip Below Hero Split */}
-          <div className="mt-10 grid grid-cols-2 lg:grid-cols-4 border border-slate-200 bg-white rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-            <div className="p-5 sm:p-6">
-              <p className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">
-                ~4 Tahun
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Pengalaman Operations Research & Data Analytics
-              </p>
+          {/* Full-width KPI Strip Below Hero Split */}
+          {profile.kpis.length > 0 && (
+            <div
+              className={`mt-10 grid grid-cols-2 ${
+                profile.kpis.length >= 4
+                  ? 'lg:grid-cols-4'
+                  : profile.kpis.length === 3
+                    ? 'lg:grid-cols-3'
+                    : 'lg:grid-cols-2'
+              } border border-slate-200 bg-white rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200`}
+            >
+              {profile.kpis.map((kpi, idx) => (
+                <div key={`${kpi.value}-${idx}`} className="p-5 sm:p-6">
+                  <p className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">
+                    {kpi.value}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1">{kpi.label}</p>
+                </div>
+              ))}
             </div>
-            <div className="p-5 sm:p-6">
-              <p className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">
-                3.81 / 4.00
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                IPK Sarjana Teknik Industri, UMS Surakarta
-              </p>
-            </div>
-            <div className="p-5 sm:p-6">
-              <p className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">
-                BNSP POP
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                Mining Operation Supervisor (Januari 2025)
-              </p>
-            </div>
-            <div className="p-5 sm:p-6">
-              <p className="font-display text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums">
-                2× Finalist
-              </p>
-              <p className="text-xs text-slate-500 mt-1">
-                ANNOVA PAMA KPCS Tingkat Distrik (2024 & 2025)
-              </p>
-            </div>
-          </div>
+          )}
         </section>
 
         {/* Subtle Editorial Marquee Divider (Right-to-Left) */}
-        <div className="border-y border-slate-200 bg-white py-3.5 overflow-hidden">
-          <div className="animate-marquee-rtl text-xs text-slate-500 whitespace-nowrap select-none">
-            {[0, 1].map((dup) => (
-              <div
-                key={dup}
-                aria-hidden={dup === 1}
-                className="flex items-center gap-8 pr-8 shrink-0"
-              >
-                <span>Auto Dispatch Optimization</span>
-                <span aria-hidden="true">·</span>
-                <span>Fatigue &amp; Tailgating Safety Systems</span>
-                <span aria-hidden="true">·</span>
-                <span>Timesheet Digitalization</span>
-                <span aria-hidden="true">·</span>
-                <span>PAF/NAF Geospatial Allocation</span>
-                <span aria-hidden="true">·</span>
-                <span>SQL Server · Power BI · Python</span>
-                <span aria-hidden="true">·</span>
-              </div>
-            ))}
+        {profile.marqueeItems.length > 0 && (
+          <div className="border-y border-slate-200 bg-white py-3.5 overflow-hidden">
+            <div className="animate-marquee-rtl text-xs text-slate-500 whitespace-nowrap select-none">
+              {[0, 1].map((dup) => (
+                <div
+                  key={dup}
+                  aria-hidden={dup === 1}
+                  className="flex items-center gap-8 pr-8 shrink-0"
+                >
+                  {profile.marqueeItems.map((text, idx) => (
+                    <span key={`${dup}-${idx}`} className="inline-flex items-center gap-8">
+                      <span>{text}</span>
+                      <span aria-hidden="true">·</span>
+                    </span>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Portfolio Grid Section */}
         <section id="portofolio" className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
             <div>
               <h2 className="font-display text-3xl font-bold text-slate-900 tracking-tight text-balance">
-                Portofolio & Proyek Terpilih
+                {profile.portfolioHeading || 'Portofolio & Proyek Terpilih'}
               </h2>
-              <p className="text-sm text-slate-600 mt-2 max-w-2xl">
-                Kumpulan sistem optimasi armada, analitik data produksi, otomasi keselamatan tambang, serta dokumentasi foto dan video proyek. Klik kartu untuk melihat detail lengkap.
-              </p>
+              {profile.portfolioSubtitle && (
+                <p className="text-sm text-slate-600 mt-2 max-w-2xl">
+                  {profile.portfolioSubtitle}
+                </p>
+              )}
             </div>
 
             {/* Interactive Segmented Filter Buttons */}
@@ -543,53 +573,55 @@ export function PortfolioView({
         <section id="pengalaman" className="border-t border-slate-200 bg-white py-16 sm:py-20">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-16">
             {/* Experience */}
-            <div>
-              <div className="flex items-center gap-2.5 text-xs font-medium text-blue-700 mb-2">
-                <Briefcase className="w-4 h-4" aria-hidden="true" />
-                <span>Riwayat Karier</span>
-              </div>
-              <h2 className="font-display text-3xl font-bold text-slate-900 tracking-tight mb-8">
-                Pengalaman Kerja
-              </h2>
+            {experiences.length > 0 && (
+              <div>
+                <div className="flex items-center gap-2.5 text-xs font-medium text-blue-700 mb-2">
+                  <Briefcase className="w-4 h-4" aria-hidden="true" />
+                  <span>Riwayat Karier</span>
+                </div>
+                <h2 className="font-display text-3xl font-bold text-slate-900 tracking-tight mb-8">
+                  Pengalaman Kerja
+                </h2>
 
-              <div className="divide-y divide-slate-200 border-y border-slate-200">
-                {experiences.map((exp) => {
-                  const bullets = exp.details
-                    .split('\n')
-                    .map((line) => line.trim())
-                    .filter(Boolean);
-                  return (
-                    <div key={exp.id} className="py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
-                      <div className="lg:col-span-4 space-y-1">
-                        <p className="font-mono text-xs text-blue-700 tabular-nums">
-                          {exp.period}
-                        </p>
-                        <h3 className="font-display text-xl font-semibold text-slate-900">
-                          {exp.title}
-                        </h3>
-                        <p className="text-sm font-medium text-slate-700">{exp.subtitle}</p>
-                        {exp.location && (
-                          <p className="text-xs text-slate-500">{exp.location}</p>
-                        )}
-                      </div>
+                <div className="divide-y divide-slate-200 border-y border-slate-200">
+                  {experiences.map((exp) => {
+                    const bullets = exp.details
+                      .split('\n')
+                      .map((line) => line.trim())
+                      .filter(Boolean);
+                    return (
+                      <div key={exp.id} className="py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                        <div className="lg:col-span-4 space-y-1">
+                          <p className="font-mono text-xs text-blue-700 tabular-nums">
+                            {exp.period}
+                          </p>
+                          <h3 className="font-display text-xl font-semibold text-slate-900">
+                            {exp.title}
+                          </h3>
+                          <p className="text-sm font-medium text-slate-700">{exp.subtitle}</p>
+                          {exp.location && (
+                            <p className="text-xs text-slate-500">{exp.location}</p>
+                          )}
+                        </div>
 
-                      <div className="lg:col-span-8 space-y-4">
-                        <ul className="space-y-2.5 text-[15px] text-slate-700 leading-relaxed list-disc pl-5">
-                          {bullets.map((b, i) => (
-                            <li key={i}>{b}</li>
-                          ))}
-                        </ul>
-                        {exp.mediaUrl && (
-                          <div className="pt-2 max-w-md aspect-video rounded-xl overflow-hidden border border-slate-200">
-                            <MediaPreview url={exp.mediaUrl} alt={exp.title} />
-                          </div>
-                        )}
+                        <div className="lg:col-span-8 space-y-4">
+                          <ul className="space-y-2.5 text-[15px] text-slate-700 leading-relaxed list-disc pl-5">
+                            {bullets.map((b, i) => (
+                              <li key={i}>{b}</li>
+                            ))}
+                          </ul>
+                          {exp.mediaUrl && (
+                            <div className="pt-2 max-w-md aspect-video rounded-xl overflow-hidden border border-slate-200">
+                              <MediaPreview url={exp.mediaUrl} alt={exp.title} />
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            )}
 
             {/* Achievements */}
             {achievements.length > 0 && (
@@ -632,88 +664,115 @@ export function PortfolioView({
             {/* Education, Certifications & Training */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
               <div className="lg:col-span-5 space-y-8">
-                <div>
-                  <div className="flex items-center gap-2 text-xs font-medium text-blue-700 mb-2">
-                    <GraduationCap className="w-4 h-4" aria-hidden="true" />
-                    <span>Akademik</span>
-                  </div>
-                  <h2 className="font-display text-2xl font-bold text-slate-900 tracking-tight mb-4">
-                    Pendidikan
-                  </h2>
-                  <div className="p-6 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
-                    <div className="flex items-center justify-between text-xs text-slate-500">
-                      <span>Surakarta, Jawa Tengah</span>
-                      <span className="font-mono tabular-nums">2022</span>
+                {educations.length > 0 && (
+                  <div>
+                    <div className="flex items-center gap-2 text-xs font-medium text-blue-700 mb-2">
+                      <GraduationCap className="w-4 h-4" aria-hidden="true" />
+                      <span>Akademik</span>
                     </div>
-                    <h3 className="font-display text-lg font-semibold text-slate-900">
-                      S1 Teknik Industri (Industrial Engineering)
-                    </h3>
-                    <p className="text-sm text-slate-700">
-                      Universitas Muhammadiyah Surakarta
-                    </p>
-                    <p className="font-mono text-sm font-semibold text-blue-700 pt-1 tabular-nums">
-                      IPK: 3.81 / 4.00
-                    </p>
-                  </div>
-                </div>
-
-                <div>
-                  <h3 className="font-display text-xl font-bold text-slate-900 mb-4">
-                    Sertifikasi Kompetensi
-                  </h3>
-                  <div className="space-y-4">
-                    {certifications.map((cert) => (
-                      <div
-                        key={cert.id}
-                        className="p-6 bg-slate-50 border border-slate-200 rounded-2xl space-y-2"
-                      >
-                        <div className="flex items-center justify-between text-xs text-slate-500">
-                          <span>{cert.subtitle}</span>
-                          <span className="font-mono tabular-nums">{cert.period}</span>
+                    <h2 className="font-display text-2xl font-bold text-slate-900 tracking-tight mb-4">
+                      Pendidikan
+                    </h2>
+                    <div className="space-y-4">
+                      {educations.map((edu) => (
+                        <div
+                          key={edu.id}
+                          className="p-6 bg-slate-50 border border-slate-200 rounded-2xl space-y-2"
+                        >
+                          <div className="flex items-center justify-between text-xs text-slate-500">
+                            <span>{edu.location}</span>
+                            <span className="font-mono tabular-nums">{edu.period}</span>
+                          </div>
+                          <h3 className="font-display text-lg font-semibold text-slate-900">
+                            {edu.title}
+                          </h3>
+                          {edu.subtitle && (
+                            <p className="text-sm text-slate-700">{edu.subtitle}</p>
+                          )}
+                          {edu.details && (
+                            <p className="font-mono text-sm font-semibold text-blue-700 pt-1 tabular-nums whitespace-pre-line">
+                              {edu.details}
+                            </p>
+                          )}
+                          {edu.mediaUrl && (
+                            <div className="mt-3 aspect-video rounded-xl overflow-hidden border border-slate-200">
+                              <MediaPreview url={edu.mediaUrl} alt={edu.title} />
+                            </div>
+                          )}
                         </div>
-                        <h4 className="font-display text-base font-semibold text-slate-900">
-                          {cert.title}
-                        </h4>
-                        {cert.location && (
-                          <p className="font-mono text-xs text-blue-700">{cert.location}</p>
-                        )}
-                        {cert.details && (
-                          <p className="text-xs text-slate-600 leading-relaxed">{cert.details}</p>
-                        )}
-                        {cert.mediaUrl && (
-                          <div className="mt-3 aspect-video rounded-xl overflow-hidden border border-slate-200">
-                            <MediaPreview url={cert.mediaUrl} alt={cert.title} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {certifications.length > 0 && (
+                  <div>
+                    <h3 className="font-display text-xl font-bold text-slate-900 mb-4">
+                      Sertifikasi Kompetensi
+                    </h3>
+                    <div className="space-y-4">
+                      {certifications.map((cert) => (
+                        <div
+                          key={cert.id}
+                          className="p-6 bg-slate-50 border border-slate-200 rounded-2xl space-y-2"
+                        >
+                          <div className="flex items-center justify-between text-xs text-slate-500">
+                            <span>{cert.subtitle}</span>
+                            <span className="font-mono tabular-nums">{cert.period}</span>
+                          </div>
+                          <h4 className="font-display text-base font-semibold text-slate-900">
+                            {cert.title}
+                          </h4>
+                          {cert.location && (
+                            <p className="font-mono text-xs text-blue-700">{cert.location}</p>
+                          )}
+                          {cert.details && (
+                            <p className="text-xs text-slate-600 leading-relaxed">{cert.details}</p>
+                          )}
+                          {cert.mediaUrl && (
+                            <div className="mt-3 aspect-video rounded-xl overflow-hidden border border-slate-200">
+                              <MediaPreview url={cert.mediaUrl} alt={cert.title} />
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {trainings.length > 0 && (
+                <div className="lg:col-span-7">
+                  <h2 className="font-display text-2xl font-bold text-slate-900 tracking-tight mb-4">
+                    Pelatihan & Pengembangan
+                  </h2>
+                  <div className="divide-y divide-slate-200 border-y border-slate-200">
+                    {trainings.map((trn) => (
+                      <div key={trn.id} className="py-5 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                          <div className="space-y-1">
+                            <h3 className="font-display text-base font-semibold text-slate-900">
+                              {trn.title}
+                            </h3>
+                            <p className="text-xs text-slate-600">{trn.subtitle}</p>
+                            {trn.details && (
+                              <p className="text-xs text-slate-500 leading-relaxed">{trn.details}</p>
+                            )}
+                          </div>
+                          <span className="font-mono text-xs text-slate-500 whitespace-nowrap shrink-0 tabular-nums">
+                            {trn.period}
+                          </span>
+                        </div>
+                        {trn.mediaUrl && (
+                          <div className="max-w-sm aspect-video rounded-xl overflow-hidden border border-slate-200">
+                            <MediaPreview url={trn.mediaUrl} alt={trn.title} />
                           </div>
                         )}
                       </div>
                     ))}
                   </div>
                 </div>
-              </div>
-
-              <div className="lg:col-span-7">
-                <h2 className="font-display text-2xl font-bold text-slate-900 tracking-tight mb-4">
-                  Pelatihan & Pengembangan
-                </h2>
-                <div className="divide-y divide-slate-200 border-y border-slate-200">
-                  {trainings.map((trn) => (
-                    <div key={trn.id} className="py-5 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                      <div className="space-y-1">
-                        <h3 className="font-display text-base font-semibold text-slate-900">
-                          {trn.title}
-                        </h3>
-                        <p className="text-xs text-slate-600">{trn.subtitle}</p>
-                        {trn.details && (
-                          <p className="text-xs text-slate-500 leading-relaxed">{trn.details}</p>
-                        )}
-                      </div>
-                      <span className="font-mono text-xs text-slate-500 whitespace-nowrap shrink-0 tabular-nums">
-                        {trn.period}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              )}
             </div>
           </div>
         </section>
@@ -725,29 +784,45 @@ export function PortfolioView({
               <h2 className="font-display text-3xl font-bold text-slate-900 tracking-tight">
                 Kompetensi Teknis & Bahasa
               </h2>
-              <p className="text-sm text-slate-600 mt-2">
-                Perangkat analitik data, rekayasa industri, pemrograman, dan desain visual yang digunakan dalam proyek operasional.
-              </p>
+              {profile.skillsSubtitle && (
+                <p className="text-sm text-slate-600 mt-2">
+                  {profile.skillsSubtitle}
+                </p>
+              )}
             </div>
-            <div className="text-xs text-slate-600">
-              <span className="font-medium text-slate-900">Bahasa:</span> Indonesia (Native) · English (Intermediate, <span className="font-mono tabular-nums">TOEP 510</span>)
-            </div>
+            {profile.languagesText && (
+              <div className="text-xs text-slate-600">
+                <span className="font-medium text-slate-900">Bahasa:</span> {profile.languagesText}
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {SKILL_GROUPS.map((sg) => (
-              <div
-                key={sg.group}
-                className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3"
-              >
-                <h3 className="font-display text-base font-semibold text-slate-900">
-                  {sg.group}
-                </h3>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  {sg.items.join(' · ')}
-                </p>
-              </div>
-            ))}
+            {skillGroups.map((sg) => {
+              const formattedSkills = sg.details
+                .split(/\n|,|·/)
+                .map((s) => s.trim())
+                .filter(Boolean)
+                .join(' · ');
+              return (
+                <div
+                  key={sg.id}
+                  className="bg-white border border-slate-200 rounded-2xl p-6 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-display text-base font-semibold text-slate-900">
+                      {sg.title}
+                    </h3>
+                    {sg.period && sg.period !== '-' && (
+                      <span className="text-xs font-mono text-slate-500">{sg.period}</span>
+                    )}
+                  </div>
+                  <p className="text-sm text-slate-600 leading-relaxed">
+                    {formattedSkills}
+                  </p>
+                </div>
+              );
+            })}
           </div>
         </section>
 
@@ -756,11 +831,13 @@ export function PortfolioView({
           <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-7 space-y-4">
               <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-balance">
-                Terbuka untuk Diskusi Optimasi Operasi & Analitik Data
+                {profile.contactHeading || 'Terbuka untuk Diskusi Optimasi Operasi & Analitik Data'}
               </h2>
-              <p className="text-sm sm:text-base text-slate-300 max-w-xl leading-relaxed">
-                Silakan hubungi melalui email atau LinkedIn untuk kolaborasi proyek riset operasi, otomasi dashboard Power BI / SQL, maupun peluang profesional lainnya.
-              </p>
+              {profile.contactDescription && (
+                <p className="text-sm sm:text-base text-slate-300 max-w-xl leading-relaxed">
+                  {profile.contactDescription}
+                </p>
+              )}
             </div>
 
             <div className="lg:col-span-5 space-y-3">
@@ -782,7 +859,7 @@ export function PortfolioView({
               >
                 <span className="flex items-center gap-3 text-sm">
                   <ArrowUpRight className="w-4 h-4 text-blue-400" aria-hidden="true" />
-                  <span>LinkedIn / mfrizkiandi</span>
+                  <span>{linkedinLabel}</span>
                 </span>
                 <ArrowUpRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
               </a>
@@ -804,7 +881,7 @@ export function PortfolioView({
           <p>© {new Date().getFullYear()} {profile.fullName}. Disimpan di Cloud Firestore.</p>
           <div className="flex items-center gap-6">
             <a
-              href={CV_PDF_PATH}
+              href={resolvedCvUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-white transition-colors"

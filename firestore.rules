@@ -52,7 +52,7 @@ service cloud.firestore {
     }
 
     function isValidSectionType(t) {
-      return t in ['experience', 'certification', 'training', 'achievement'];
+      return t in ['experience', 'education', 'certification', 'training', 'achievement', 'skill'];
     }
 
     function isValidPortfolioItem(data) {
@@ -101,7 +101,7 @@ service cloud.firestore {
         && data.sectionType is string && isValidSectionType(data.sectionType)
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
         && data.subtitle is string && data.subtitle.size() <= 200
-        && data.period is string && data.period.size() >= 2 && data.period.size() <= 80
+        && data.period is string && data.period.size() >= 1 && data.period.size() <= 80
         && data.location is string && data.location.size() <= 120
         && data.details is string && data.details.size() <= 3000
         && data.mediaUrl is string && data.mediaUrl.size() <= 1200
@@ -112,6 +112,14 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidKpiItem(kpi) {
+      return kpi is map
+        && kpi.keys().hasAll(['value', 'label'])
+        && kpi.keys().hasOnly(['value', 'label'])
+        && kpi.value is string && kpi.value.size() <= 60
+        && kpi.label is string && kpi.label.size() <= 160;
+    }
+
     function isValidSiteProfile(data) {
       return data.keys().hasAll([
           'fullName', 'roleTitle', 'headline', 'summary', 'location',
@@ -119,10 +127,14 @@ service cloud.firestore {
           'updatedBy', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'fullName', 'roleTitle', 'headline', 'summary', 'location',
-          'publicEmail', 'phoneDisplay', 'linkedinUrl', 'avatarUrl',
-          'updatedBy', 'updatedAt'
+          'brandName', 'fullName', 'roleTitle', 'headline', 'summary', 'location',
+          'publicEmail', 'phoneDisplay', 'linkedinUrl', 'avatarUrl', 'cvUrl',
+          'heroOrgLabel', 'heroFocusValue', 'heroEducationValue', 'heroCertValue',
+          'heroStackValue', 'heroBadgeValue', 'kpis', 'marqueeItems',
+          'portfolioHeading', 'portfolioSubtitle', 'skillsSubtitle', 'languagesText',
+          'contactHeading', 'contactDescription', 'updatedBy', 'updatedAt'
         ])
+        && (!('brandName' in data) || (data.brandName is string && data.brandName.size() <= 60))
         && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
         && data.roleTitle is string && data.roleTitle.size() >= 2 && data.roleTitle.size() <= 140
         && data.headline is string && data.headline.size() >= 5 && data.headline.size() <= 220
@@ -132,6 +144,21 @@ service cloud.firestore {
         && data.phoneDisplay is string && data.phoneDisplay.size() <= 40
         && data.linkedinUrl is string && data.linkedinUrl.size() <= 300
         && data.avatarUrl is string && data.avatarUrl.size() <= 1200
+        && (!('cvUrl' in data) || (data.cvUrl is string && data.cvUrl.size() <= 1200))
+        && (!('heroOrgLabel' in data) || (data.heroOrgLabel is string && data.heroOrgLabel.size() <= 140))
+        && (!('heroFocusValue' in data) || (data.heroFocusValue is string && data.heroFocusValue.size() <= 100))
+        && (!('heroEducationValue' in data) || (data.heroEducationValue is string && data.heroEducationValue.size() <= 100))
+        && (!('heroCertValue' in data) || (data.heroCertValue is string && data.heroCertValue.size() <= 100))
+        && (!('heroStackValue' in data) || (data.heroStackValue is string && data.heroStackValue.size() <= 100))
+        && (!('heroBadgeValue' in data) || (data.heroBadgeValue is string && data.heroBadgeValue.size() <= 60))
+        && (!('kpis' in data) || (data.kpis is list && data.kpis.size() <= 6 && (data.kpis.size() == 0 || isValidKpiItem(data.kpis[0]))))
+        && (!('marqueeItems' in data) || (data.marqueeItems is list && data.marqueeItems.size() <= 12 && (data.marqueeItems.size() == 0 || (data.marqueeItems[0] is string && data.marqueeItems[0].size() <= 100))))
+        && (!('portfolioHeading' in data) || (data.portfolioHeading is string && data.portfolioHeading.size() <= 140))
+        && (!('portfolioSubtitle' in data) || (data.portfolioSubtitle is string && data.portfolioSubtitle.size() <= 400))
+        && (!('skillsSubtitle' in data) || (data.skillsSubtitle is string && data.skillsSubtitle.size() <= 400))
+        && (!('languagesText' in data) || (data.languagesText is string && data.languagesText.size() <= 240))
+        && (!('contactHeading' in data) || (data.contactHeading is string && data.contactHeading.size() <= 180))
+        && (!('contactDescription' in data) || (data.contactDescription is string && data.contactDescription.size() <= 500))
         && data.updatedBy is string && isValidId(data.updatedBy)
         && data.updatedAt is timestamp;
     }
@@ -223,9 +250,12 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && isAdmin()
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'fullName', 'roleTitle', 'headline', 'summary', 'location',
-          'publicEmail', 'phoneDisplay', 'linkedinUrl', 'avatarUrl',
-          'updatedBy', 'updatedAt'
+          'brandName', 'fullName', 'roleTitle', 'headline', 'summary', 'location',
+          'publicEmail', 'phoneDisplay', 'linkedinUrl', 'avatarUrl', 'cvUrl',
+          'heroOrgLabel', 'heroFocusValue', 'heroEducationValue', 'heroCertValue',
+          'heroStackValue', 'heroBadgeValue', 'kpis', 'marqueeItems',
+          'portfolioHeading', 'portfolioSubtitle', 'skillsSubtitle', 'languagesText',
+          'contactHeading', 'contactDescription', 'updatedBy', 'updatedAt'
         ]);
 
       allow delete: if isSignedIn() && isValidId(profileId) && isAdmin();

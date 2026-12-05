@@ -11,9 +11,11 @@ export type PortfolioCategory = (typeof PORTFOLIO_CATEGORIES)[number];
 
 export const SECTION_TYPES = [
   'experience',
+  'education',
   'certification',
   'training',
   'achievement',
+  'skill',
 ] as const;
 
 export type SectionType = (typeof SECTION_TYPES)[number];
@@ -46,7 +48,7 @@ export const SCHEMA_LIMITS = {
     titleMin: 2,
     titleMax: 160,
     subtitleMax: 200,
-    periodMin: 2,
+    periodMin: 1,
     periodMax: 80,
     locationMax: 120,
     detailsMax: 3000,
@@ -55,6 +57,7 @@ export const SCHEMA_LIMITS = {
     sortOrderMax: 9999,
   },
   siteProfile: {
+    brandNameMax: 60,
     fullNameMin: 2,
     fullNameMax: 120,
     roleTitleMin: 2,
@@ -68,6 +71,18 @@ export const SCHEMA_LIMITS = {
     phoneDisplayMax: 40,
     linkedinUrlMax: 300,
     avatarUrlMax: 1200,
+    cvUrlMax: 1200,
+    heroOrgMax: 140,
+    heroFieldMax: 100,
+    heroBadgeMax: 60,
+    kpiMaxCount: 6,
+    kpiValueMax: 60,
+    kpiLabelMax: 160,
+    marqueeMaxCount: 12,
+    marqueeItemMax: 100,
+    headingMax: 180,
+    subtitleMax: 500,
+    languagesMax: 240,
   },
 } as const;
 
@@ -109,7 +124,13 @@ export interface ProfileSection {
 
 export type ProfileSectionInput = Omit<ProfileSection, 'id' | 'authorId'>;
 
+export interface KpiMetric {
+  value: string;
+  label: string;
+}
+
 export interface SiteProfile {
+  brandName: string;
   fullName: string;
   roleTitle: string;
   headline: string;
@@ -119,6 +140,21 @@ export interface SiteProfile {
   phoneDisplay: string;
   linkedinUrl: string;
   avatarUrl: string;
+  cvUrl: string;
+  heroOrgLabel: string;
+  heroFocusValue: string;
+  heroEducationValue: string;
+  heroCertValue: string;
+  heroStackValue: string;
+  heroBadgeValue: string;
+  kpis: KpiMetric[];
+  marqueeItems: string[];
+  portfolioHeading: string;
+  portfolioSubtitle: string;
+  skillsSubtitle: string;
+  languagesText: string;
+  contactHeading: string;
+  contactDescription: string;
 }
 
 export function sanitizeString(value: string, maxLen: number): string {
@@ -164,7 +200,7 @@ export function validateProfileSectionInput(input: ProfileSectionInput): string 
   }
   const period = input.period.trim();
   if (period.length < SCHEMA_LIMITS.section.periodMin || period.length > SCHEMA_LIMITS.section.periodMax) {
-    return `Periode harus antara ${SCHEMA_LIMITS.section.periodMin} hingga ${SCHEMA_LIMITS.section.periodMax} karakter.`;
+    return `Periode/label harus antara ${SCHEMA_LIMITS.section.periodMin} hingga ${SCHEMA_LIMITS.section.periodMax} karakter.`;
   }
   if (input.mediaUrl.length > SCHEMA_LIMITS.section.urlMax) {
     return `URL lampiran maksimal ${SCHEMA_LIMITS.section.urlMax} karakter.`;
@@ -184,6 +220,12 @@ export function validateSiteProfileInput(input: SiteProfile): string | null {
   const summary = input.summary.trim();
   if (summary.length < SCHEMA_LIMITS.siteProfile.summaryMin || summary.length > SCHEMA_LIMITS.siteProfile.summaryMax) {
     return `Ringkasan profil harus antara ${SCHEMA_LIMITS.siteProfile.summaryMin} hingga ${SCHEMA_LIMITS.siteProfile.summaryMax} karakter.`;
+  }
+  if (input.kpis.length > SCHEMA_LIMITS.siteProfile.kpiMaxCount) {
+    return `Maksimal ${SCHEMA_LIMITS.siteProfile.kpiMaxCount} kartu KPI.`;
+  }
+  if (input.marqueeItems.length > SCHEMA_LIMITS.siteProfile.marqueeMaxCount) {
+    return `Maksimal ${SCHEMA_LIMITS.siteProfile.marqueeMaxCount} teks berjalan.`;
   }
   return null;
 }
