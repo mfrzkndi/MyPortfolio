@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, Film, Image as ImageIcon, X } from 'lucide-react';
+import { UI_TEXT, type Language } from '../i18n/translations';
 import type { PortfolioItem } from '../types/portfolio';
 import { isVideoMedia } from '../utils/media';
 import { MediaPreview } from './MediaPreview';
@@ -7,10 +8,13 @@ import { ProjectVisual } from './ProjectVisual';
 
 interface ProjectLightboxProps {
   item: PortfolioItem | null;
+  lang: Language;
   onClose: () => void;
 }
 
-export function ProjectLightbox({ item, onClose }: ProjectLightboxProps) {
+export function ProjectLightbox({ item, lang, onClose }: ProjectLightboxProps) {
+  const t = UI_TEXT[lang].portfolio;
+
   const mediaList = useMemo(() => {
     if (!item) return [];
     const urls: string[] = [];
@@ -50,20 +54,20 @@ export function ProjectLightbox({ item, onClose }: ProjectLightboxProps) {
       onClick={onClose}
     >
       <div
-        className="bg-white border border-slate-200 rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl my-auto"
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-4xl w-full overflow-hidden shadow-2xl my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
-          <div className="flex items-center gap-2 text-xs text-slate-500 min-w-0">
-            <span className="font-medium text-blue-700 truncate">{item.category}</span>
+        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 min-w-0">
+            <span className="font-medium text-blue-700 dark:text-blue-400 truncate">{item.category}</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums shrink-0">{item.period}</span>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup detail proyek"
-            className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            aria-label={t.closeLightbox}
+            className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             <X className="w-5 h-5" />
           </button>
@@ -73,7 +77,7 @@ export function ProjectLightbox({ item, onClose }: ProjectLightboxProps) {
           {activeMedia ? (
             <MediaPreview
               url={activeMedia}
-              alt={`${item.title} — media ${activeIdx + 1}`}
+              alt={`${item.title} — ${activeIdx + 1}`}
               className="w-full h-full"
             />
           ) : (
@@ -91,16 +95,16 @@ export function ProjectLightbox({ item, onClose }: ProjectLightboxProps) {
                 onClick={() =>
                   setActiveIdx((prev) => (prev - 1 + mediaList.length) % mediaList.length)
                 }
-                aria-label="Media sebelumnya"
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow hover:bg-white transition-colors"
+                aria-label={t.prevMedia}
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 dark:bg-slate-900/90 text-slate-900 dark:text-white flex items-center justify-center shadow hover:bg-white dark:hover:bg-slate-800 transition-colors"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
               <button
                 type="button"
                 onClick={() => setActiveIdx((prev) => (prev + 1) % mediaList.length)}
-                aria-label="Media berikutnya"
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 text-slate-900 flex items-center justify-center shadow hover:bg-white transition-colors"
+                aria-label={t.nextMedia}
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/90 dark:bg-slate-900/90 text-slate-900 dark:text-white flex items-center justify-center shadow hover:bg-white dark:hover:bg-slate-800 transition-colors"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
@@ -109,7 +113,7 @@ export function ProjectLightbox({ item, onClose }: ProjectLightboxProps) {
         </div>
 
         {mediaList.length > 1 && (
-          <div className="px-6 py-3 bg-slate-50 border-b border-slate-200 flex items-center gap-2 overflow-x-auto">
+          <div className="px-6 py-3 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 overflow-x-auto">
             {mediaList.map((url, idx) => {
               const video = isVideoMedia(url);
               return (
@@ -119,8 +123,8 @@ export function ProjectLightbox({ item, onClose }: ProjectLightboxProps) {
                   onClick={() => setActiveIdx(idx)}
                   className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
                     idx === activeIdx
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                      ? 'bg-slate-900 dark:bg-blue-600 text-white'
+                      : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
                 >
                   {video ? (
@@ -128,7 +132,7 @@ export function ProjectLightbox({ item, onClose }: ProjectLightboxProps) {
                   ) : (
                     <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
                   )}
-                  <span>{video ? `Video ${idx + 1}` : `Foto ${idx + 1}`}</span>
+                  <span>{video ? `${t.videoLabel} ${idx + 1}` : `${t.photoLabel} ${idx + 1}`}</span>
                 </button>
               );
             })}
@@ -139,28 +143,28 @@ export function ProjectLightbox({ item, onClose }: ProjectLightboxProps) {
           <div>
             <h2
               id="lightbox-title"
-              className="text-2xl font-semibold text-slate-900 tracking-tight mb-2"
+              className="text-2xl font-semibold text-slate-900 dark:text-slate-100 tracking-tight mb-2"
             >
               {item.title}
             </h2>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600 dark:text-slate-400">
               <span>{item.organization}</span>
               {item.impactMetric && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-medium text-blue-700">{item.impactMetric}</span>
+                  <span className="font-medium text-blue-700 dark:text-blue-400">{item.impactMetric}</span>
                 </>
               )}
             </div>
           </div>
 
-          <div className="text-[15px] leading-relaxed text-slate-700 whitespace-pre-line">
+          <div className="text-[15px] leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-line">
             {item.description}
           </div>
 
-          <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
-            <div className="text-xs text-slate-500">
-              <span className="font-medium text-slate-700 mr-2">Perangkat & Metode:</span>
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="font-medium text-slate-700 dark:text-slate-200 mr-2">{t.toolsPrefix}</span>
               {item.tools.join(' · ')}
             </div>
             {activeMedia && (
@@ -168,9 +172,9 @@ export function ProjectLightbox({ item, onClose }: ProjectLightboxProps) {
                 href={activeMedia}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 whitespace-nowrap shrink-0"
               >
-                <span>Buka Media Asli</span>
+                <span>{t.openMedia}</span>
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </a>
             )}

@@ -7,6 +7,7 @@ interface MediaPreviewProps {
   alt: string;
   className?: string;
   compact?: boolean;
+  objectFit?: 'cover' | 'contain';
 }
 
 export function MediaPreview({
@@ -14,6 +15,7 @@ export function MediaPreview({
   alt,
   className = 'w-full h-full',
   compact = false,
+  objectFit = 'cover',
 }: MediaPreviewProps) {
   const [imgError, setImgError] = useState(false);
   const parsed = parseMediaUrl(url);
@@ -28,7 +30,7 @@ export function MediaPreview({
         <div className={`${className} bg-slate-900 text-white flex flex-col items-center justify-center p-4 gap-2`}>
           <Film className="w-8 h-8 text-blue-400" aria-hidden="true" />
           <span className="text-xs font-medium text-slate-200 text-center line-clamp-2">
-            Lampiran Video ({parsed.kind === 'youtube' ? 'YouTube' : parsed.kind === 'vimeo' ? 'Vimeo' : 'Google Drive'})
+            Video ({parsed.kind === 'youtube' ? 'YouTube' : parsed.kind === 'vimeo' ? 'Vimeo' : 'Google Drive'})
           </span>
         </div>
       );
@@ -63,7 +65,7 @@ export function MediaPreview({
 
   if (imgError) {
     return (
-      <div className={`${className} bg-slate-100 text-slate-500 flex flex-col items-center justify-center p-4 gap-2 border border-slate-200`}>
+      <div className={`${className} bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 flex flex-col items-center justify-center p-4 gap-2 border border-slate-200 dark:border-slate-700`}>
         <ImageOff className="w-6 h-6 text-slate-400" aria-hidden="true" />
         <span className="text-xs text-center line-clamp-2">{alt}</span>
       </div>
@@ -76,7 +78,7 @@ export function MediaPreview({
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setImgError(true)}
-      className={`${className} object-cover`}
+      className={`${className} ${objectFit === 'contain' ? 'object-contain object-bottom' : 'object-cover'}`}
       loading="lazy"
     />
   );

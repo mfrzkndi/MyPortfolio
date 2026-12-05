@@ -4,14 +4,19 @@ import {
   ArrowLeft,
   CheckCircle2,
   Database,
+  Download,
   Edit3,
   Eye,
   EyeOff,
   Film,
   Image as ImageIcon,
+  Languages,
   LogOut,
+  Moon,
   Plus,
   ShieldAlert,
+  Sparkles,
+  Sun,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -21,6 +26,7 @@ import {
   signOutAdmin,
   uploadMediaFile,
 } from '../firebase';
+import { UI_TEXT, type Language, type ThemeMode } from '../i18n/translations';
 import {
   createPortfolioItem,
   createProfileSection,
@@ -50,12 +56,17 @@ import {
   type SiteProfile,
 } from '../types/portfolio';
 import { DEFAULT_SITE_PROFILE } from '../data/defaultPortfolio';
+import { removeSolidBackgroundToPng } from '../utils/cutout';
 import { MediaPreview } from './MediaPreview';
 
 interface AdminDashboardProps {
   user: User | null;
   authReady: boolean;
   isAdmin: boolean;
+  lang: Language;
+  onChangeLang: (lang: Language) => void;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   onBackPublic: () => void;
   onDataChanged: () => Promise<void>;
 }
@@ -92,22 +103,39 @@ const EMPTY_SECTION_FORM: ProfileSectionInput = {
   sortOrder: 10,
 };
 
-const SECTION_LABELS: Record<SectionType, string> = {
-  experience: 'Pengalaman Kerja',
-  education: 'Pendidikan',
-  certification: 'Sertifikasi',
-  training: 'Pelatihan / Kursus',
-  achievement: 'Pencapaian / Prestasi',
-  skill: 'Keahlian / Skills',
+const SECTION_LABELS: Record<Language, Record<SectionType, string>> = {
+  id: {
+    experience: 'Pengalaman Kerja',
+    education: 'Pendidikan',
+    certification: 'Sertifikasi',
+    training: 'Pelatihan / Kursus',
+    achievement: 'Pencapaian / Prestasi',
+    skill: 'Keahlian / Skills',
+  },
+  en: {
+    experience: 'Working Experience',
+    education: 'Education',
+    certification: 'Certifications',
+    training: 'Courses & Training',
+    achievement: 'Achievements',
+    skill: 'Skills',
+  },
 };
 
 export function AdminDashboard({
   user,
   authReady,
   isAdmin,
+  lang,
+  onChangeLang,
+  theme,
+  onToggleTheme,
   onBackPublic,
   onDataChanged,
 }: AdminDashboardProps) {
+  const t = UI_TEXT[lang];
+  const sectionLabels = SECTION_LABELS[lang];
+
   const [activeTab, setActiveTab] = useState<AdminTab>('portfolio');
   const [sectionFilter, setSectionFilter] = useState<SectionFilter>('all');
   const [authBusy, setAuthBusy] = useState(false);
@@ -132,9 +160,11 @@ export function AdminDashboard({
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
   const [savingPortfolio, setSavingPortfolio] = useState(false);
 
-  // Upload Progress
+  // Upload & Cutout State
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [uploadTarget, setUploadTarget] = useState<string>('');
+  const [autoCutoutAvatar, setAutoCutoutAvatar] = useState(true);
+  const [cutoutDownloadUrl, setCutoutDownloadUrl] = useState<string | null>(null);
 
   // Section Form Modal State
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
@@ -154,6 +184,14 @@ export function AdminDashboard({
     title: string;
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (cutoutDownloadUrl) {
+        URL.revokeObjectURL(cutoutDownloadUrl);
+      }
+    };
+  }, [cutoutDownloadUrl]);
 
   const loadAdminData = async () => {
     setLoadingCloud(true);
@@ -229,15 +267,33 @@ export function AdminDashboard({
     folder: 'images' | 'videos',
     target: 'cover' | 'video' | 'gallery' | 'avatar' | 'sectionMedia',
   ) => {
-    const file = e.target.files?.[0];
+    const rawFile = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (!rawFile) return;
 
     setStatusMessage(null);
     setUploadTarget(target);
     setUploadPercent(0);
+
+    let fileToUpload = rawFile;
+    let generatedCutoutUrl: string | null = null;
+
     try {
-      const url = await uploadMediaFile(file, folder, (pct) => setUploadPercent(pct));
+      if (target === 'avatar' && autoCutoutAvatar && rawFile.type !== 'image/png') {
+        const result = await removeSolidBackgroundToPng(rawFile);
+        fileToUpload = result.file;
+        generatedCutoutUrl = result.previewUrl;
+        if (cutoutDownloadUrl) URL.revokeObjectURL(cutoutDownloadUrl);
+        setCutoutDownloadUrl(result.previewUrl);
+      } else if (target === 'avatar' && autoCutoutAvatar) {
+        const result = await removeSolidBackgroundToPng(rawFile);
+        fileToUpload = result.file;
+        generatedCutoutUrl = result.previewUrl;
+        if (cutoutDownloadUrl) URL.revokeObjectURL(cutoutDownloadUrl);
+        setCutoutDownloadUrl(result.previewUrl);
+      }
+
+      const url = await uploadMediaFile(fileToUpload, folder, (pct) => setUploadPercent(pct));
       if (target === 'cover') {
         setPortfolioForm((prev) => ({ ...prev, coverImageUrl: url }));
       } else if (target === 'video') {
@@ -254,13 +310,15 @@ export function AdminDashboard({
       }
       setStatusMessage({
         type: 'success',
-        text: `File "${file.name}" berhasil diunggah ke cloud storage.`,
+        text: `File "${fileToUpload.name}" berhasil diunggah ke cloud storage.`,
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setStatusMessage({
         type: 'error',
-        text: `Unggahan gagal (${msg}). Jika Firebase Storage belum diaktifkan di Firebase Console, Anda tetap dapat menempelkan URL foto atau video (YouTube, Google Drive, atau URL gambar langsung).`,
+        text: generatedCutoutUrl
+          ? `Firebase Storage belum aktif (${msg}). Foto tanpa latar belakang berhasil diproses di bawah — klik "Unduh PNG Transparan", lalu simpan di folder public/ atau host gambar dan tempel URL-nya.`
+          : `Unggahan gagal (${msg}). Jika Firebase Storage belum diaktifkan di Firebase Console, Anda tetap dapat menempelkan URL foto atau video (YouTube, Google Drive, atau URL gambar langsung).`,
       });
     } finally {
       setUploadPercent(null);
@@ -462,6 +520,13 @@ export function AdminDashboard({
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
+    if (siteProfile.avatarUrl.length > SCHEMA_LIMITS.siteProfile.avatarUrlMax) {
+      setStatusMessage({
+        type: 'error',
+        text: `URL foto profil maksimal ${SCHEMA_LIMITS.siteProfile.avatarUrlMax} karakter.`,
+      });
+      return;
+    }
     const validationError = validateSiteProfileInput(siteProfile);
     if (validationError) {
       setStatusMessage({ type: 'error', text: validationError });
@@ -532,11 +597,67 @@ export function AdminDashboard({
     }
   };
 
+  const inputCls =
+    'w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600';
+
+  const preferenceControls = (
+    <div className="flex items-center gap-2">
+      <div
+        role="group"
+        aria-label="Language switcher"
+        className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium"
+      >
+        <Languages className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 mx-1.5" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={() => onChangeLang('id')}
+          className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+            lang === 'id'
+              ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          ID
+        </button>
+        <button
+          type="button"
+          onClick={() => onChangeLang('en')}
+          className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
+            lang === 'en'
+              ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          EN
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={onToggleTheme}
+        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+      >
+        {theme === 'dark' ? (
+          <>
+            <Sun className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+            <span>{t.controls.lightMode}</span>
+          </>
+        ) : (
+          <>
+            <Moon className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
+            <span>{t.controls.darkMode}</span>
+          </>
+        )}
+      </button>
+    </div>
+  );
+
   // Auth loading
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-        <p className="text-sm text-slate-600">Memeriksa sesi administrator...</p>
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex items-center justify-center p-6">
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          {lang === 'id' ? 'Memeriksa sesi administrator...' : 'Checking administrator session...'}
+        </p>
       </div>
     );
   }
@@ -544,37 +665,45 @@ export function AdminDashboard({
   // Unauthenticated Login Gate
   if (!user) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col">
-        <header className="border-b border-slate-200 bg-white px-6 h-16 flex items-center justify-between">
-          <span className="font-display text-lg font-bold text-slate-900">
-            Admin Portofolio
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+        <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-6 h-16 flex items-center justify-between">
+          <span className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            {lang === 'id' ? 'Admin Portofolio' : 'Portfolio Admin'}
           </span>
           <button
             type="button"
             onClick={onBackPublic}
-            className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Kembali ke Portofolio</span>
+            <span>{lang === 'id' ? 'Kembali ke Portofolio' : 'Back to Portfolio'}</span>
           </button>
         </header>
 
+        <div className="max-w-6xl w-full mx-auto px-6 pt-5 flex justify-end">
+          {preferenceControls}
+        </div>
+
         <main className="flex-1 flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-8 space-y-6">
+          <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 space-y-6">
             <div className="space-y-2">
-              <p className="text-xs font-medium text-blue-700">Akses Terbatas</p>
-              <h1 className="font-display text-2xl font-bold text-slate-900">
-                Masuk ke Panel Admin
+              <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
+                {lang === 'id' ? 'Akses Terbatas' : 'Restricted Access'}
+              </p>
+              <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+                {lang === 'id' ? 'Masuk ke Panel Admin' : 'Sign in to Admin Console'}
               </h1>
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Halaman ini khusus untuk mengatur seluruh isi website, portofolio, pengalaman, pendidikan, keahlian, serta lampiran foto atau video. Hanya akun administrator terverifikasi (
-                <span className="font-mono text-xs text-slate-800">{PRIMARY_ADMIN_EMAIL}</span>
-                ) yang diizinkan.
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                {lang === 'id'
+                  ? 'Halaman ini khusus untuk mengatur seluruh isi website, portofolio, pengalaman, pendidikan, keahlian, serta lampiran foto atau video. Hanya akun administrator terverifikasi ('
+                  : 'This area manages website content, projects, experience, education, skills, and media attachments. Only verified administrator ('}
+                <span className="font-mono text-xs text-slate-800 dark:text-slate-200">{PRIMARY_ADMIN_EMAIL}</span>
+                {lang === 'id' ? ') yang diizinkan.' : ') is permitted.'}
               </p>
             </div>
 
             {authError && (
-              <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+              <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
                 {authError}
               </div>
             )}
@@ -583,9 +712,15 @@ export function AdminDashboard({
               type="button"
               onClick={handleLogin}
               disabled={authBusy}
-              className="w-full py-3 px-5 bg-slate-900 text-white text-sm font-medium rounded-xl hover:bg-blue-700 transition-colors disabled:opacity-60 cursor-pointer"
+              className="w-full py-3 px-5 bg-slate-900 dark:bg-blue-600 text-white text-sm font-medium rounded-xl hover:bg-blue-700 dark:hover:bg-blue-500 transition-colors disabled:opacity-60 cursor-pointer"
             >
-              {authBusy ? 'Menghubungkan ke Google...' : 'Masuk dengan Google'}
+              {authBusy
+                ? lang === 'id'
+                  ? 'Menghubungkan ke Google...'
+                  : 'Connecting to Google...'
+                : lang === 'id'
+                  ? 'Masuk dengan Google'
+                  : 'Sign in with Google'}
             </button>
           </div>
         </main>
@@ -596,44 +731,50 @@ export function AdminDashboard({
   // Signed in, but NOT Admin
   if (!isAdmin) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col">
-        <header className="border-b border-slate-200 bg-white px-6 h-16 flex items-center justify-between">
-          <span className="font-display text-lg font-bold text-slate-900">
-            Admin Portofolio
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col">
+        <header className="border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-6 h-16 flex items-center justify-between">
+          <span className="font-display text-lg font-bold text-slate-900 dark:text-white">
+            {lang === 'id' ? 'Admin Portofolio' : 'Portfolio Admin'}
           </span>
           <button
             type="button"
             onClick={onBackPublic}
-            className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-slate-900 cursor-pointer"
+            className="inline-flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span>Kembali ke Portofolio</span>
+            <span>{lang === 'id' ? 'Kembali ke Portofolio' : 'Back to Portfolio'}</span>
           </button>
         </header>
 
         <main className="flex-1 flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-red-200 rounded-2xl p-8 space-y-5">
-            <div className="flex items-center gap-3 text-red-700">
+          <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-red-200 dark:border-red-900 rounded-2xl p-8 space-y-5">
+            <div className="flex items-center gap-3 text-red-700 dark:text-red-400">
               <ShieldAlert className="w-6 h-6 shrink-0" aria-hidden="true" />
-              <h1 className="font-display text-xl font-bold">Akses Ditolak</h1>
+              <h1 className="font-display text-xl font-bold">
+                {lang === 'id' ? 'Akses Ditolak' : 'Access Denied'}
+              </h1>
             </div>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Akun <span className="font-mono text-slate-900">{user.email}</span> tidak memiliki izin administrator. Silakan keluar dan masuk menggunakan akun administrator utama ({PRIMARY_ADMIN_EMAIL}).
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {lang === 'id' ? 'Akun ' : 'Account '}
+              <span className="font-mono text-slate-900 dark:text-white">{user.email}</span>
+              {lang === 'id'
+                ? ` tidak memiliki izin administrator. Silakan keluar dan masuk menggunakan akun administrator utama (${PRIMARY_ADMIN_EMAIL}).`
+                : ` does not have administrator permission. Please sign out and use the primary administrator account (${PRIMARY_ADMIN_EMAIL}).`}
             </p>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={handleLogout}
-                className="flex-1 py-2.5 px-4 bg-slate-900 text-white text-sm font-medium rounded-xl hover:bg-slate-800 cursor-pointer"
+                className="flex-1 py-2.5 px-4 bg-slate-900 dark:bg-red-600 text-white text-sm font-medium rounded-xl hover:bg-slate-800 cursor-pointer"
               >
-                Keluar Akun
+                {lang === 'id' ? 'Keluar Akun' : 'Sign Out'}
               </button>
               <button
                 type="button"
                 onClick={onBackPublic}
-                className="flex-1 py-2.5 px-4 bg-white border border-slate-200 text-slate-700 text-sm font-medium rounded-xl hover:bg-slate-50 cursor-pointer"
+                className="flex-1 py-2.5 px-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-sm font-medium rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700 cursor-pointer"
               >
-                Lihat Portofolio
+                {lang === 'id' ? 'Lihat Portofolio' : 'View Portfolio'}
               </button>
             </div>
           </div>
@@ -643,112 +784,126 @@ export function AdminDashboard({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
       {/* Admin Top Bar: 3-Zone Contract */}
-      <header className="sticky top-0 z-40 bg-white border-b border-slate-200">
+      <header className="sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <button
             type="button"
             onClick={onBackPublic}
-            className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Kelola Portofolio
+            {lang === 'id' ? 'Kelola Portofolio' : 'Manage Portfolio'}
           </button>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600">
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300">
             <button
               type="button"
               onClick={() => setActiveTab('portfolio')}
               className={`whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'portfolio' ? 'text-blue-700 underline underline-offset-4' : 'hover:text-slate-900'
+                activeTab === 'portfolio'
+                  ? 'text-blue-700 dark:text-blue-400 underline underline-offset-4'
+                  : 'hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              Proyek & Media
+              {lang === 'id' ? 'Proyek & Media' : 'Projects & Media'}
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('sections')}
               className={`whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'sections' ? 'text-blue-700 underline underline-offset-4' : 'hover:text-slate-900'
+                activeTab === 'sections'
+                  ? 'text-blue-700 dark:text-blue-400 underline underline-offset-4'
+                  : 'hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              CV, Pendidikan & Keahlian
+              {lang === 'id' ? 'CV, Pendidikan & Keahlian' : 'CV, Education & Skills'}
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('profile')}
               className={`whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'profile' ? 'text-blue-700 underline underline-offset-4' : 'hover:text-slate-900'
+                activeTab === 'profile'
+                  ? 'text-blue-700 dark:text-blue-400 underline underline-offset-4'
+                  : 'hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              Hero, KPI, Teks & Kontak
+              {lang === 'id' ? 'Hero, KPI, Teks & Kontak' : 'Hero, KPI, Copy & Contact'}
             </button>
             <button
               type="button"
               onClick={onBackPublic}
-              className="hover:text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+              className="hover:text-slate-900 dark:hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
-              Lihat Web Publik
+              {lang === 'id' ? 'Lihat Web Publik' : 'View Public Site'}
             </button>
           </nav>
 
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 dark:bg-slate-800 text-white text-xs font-medium rounded-lg hover:bg-slate-800 dark:hover:bg-slate-700 border border-transparent dark:border-slate-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Keluar Admin</span>
+            <span>{lang === 'id' ? 'Keluar Admin' : 'Sign Out'}</span>
           </button>
         </div>
 
         {/* Mobile Tab Strip */}
-        <div className="md:hidden border-t border-slate-200 px-4 py-2 flex items-center gap-2 overflow-x-auto bg-slate-50">
+        <div className="md:hidden border-t border-slate-200 dark:border-slate-800 px-4 py-2 flex items-center gap-2 overflow-x-auto bg-slate-50 dark:bg-slate-950">
           {(
             [
-              { id: 'portfolio', label: 'Proyek & Media' },
-              { id: 'sections', label: 'CV & Keahlian' },
-              { id: 'profile', label: 'Hero, KPI & Kontak' },
+              { id: 'portfolio', label: lang === 'id' ? 'Proyek & Media' : 'Projects' },
+              { id: 'sections', label: lang === 'id' ? 'CV & Keahlian' : 'CV & Skills' },
+              { id: 'profile', label: lang === 'id' ? 'Hero, KPI & Kontak' : 'Hero & Contact' },
             ] as const
-          ).map((t) => (
+          ).map((tabItem) => (
             <button
-              key={t.id}
+              key={tabItem.id}
               type="button"
-              onClick={() => setActiveTab(t.id)}
+              onClick={() => setActiveTab(tabItem.id)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap shrink-0 ${
-                activeTab === t.id
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600'
+                activeTab === tabItem.id
+                  ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400'
               }`}
             >
-              {t.label}
+              {tabItem.label}
             </button>
           ))}
           <button
             type="button"
             onClick={onBackPublic}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium text-blue-700 whitespace-nowrap shrink-0 ml-auto"
+            className="px-3 py-1.5 rounded-lg text-xs font-medium text-blue-700 dark:text-blue-400 whitespace-nowrap shrink-0 ml-auto"
           >
-            Web Publik
+            {lang === 'id' ? 'Web Publik' : 'Public Site'}
           </button>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
+        {/* Compact Preferences & Session Info Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Admin: <span className="font-mono text-slate-800 dark:text-slate-200">{user.email}</span>
+          </p>
+          {preferenceControls}
+        </div>
+
         {/* Status Banner */}
         {statusMessage && (
           <div
             className={`p-4 rounded-xl border text-sm flex items-start justify-between gap-4 ${
               statusMessage.type === 'success'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-red-50 border-red-200 text-red-900'
+                ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
+                : 'bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200'
             }`}
           >
             <div className="flex items-start gap-2.5">
               {statusMessage.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700" />
+                <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
               ) : (
-                <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0 text-red-700" />
+                <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
               )}
               <span>{statusMessage.text}</span>
             </div>
@@ -757,30 +912,42 @@ export function AdminDashboard({
               onClick={() => setStatusMessage(null)}
               className="text-xs font-medium underline shrink-0 cursor-pointer"
             >
-              Tutup
+              {lang === 'id' ? 'Tutup' : 'Dismiss'}
             </button>
           </div>
         )}
 
         {/* Sync Missing Default Content to Cloud Prompt */}
         {needsInitialSync && (
-          <div className="bg-white border border-blue-200 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-900 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <h2 className="font-display text-lg font-semibold text-slate-900">
-                Salin Konten Bawaan ke Cloud Agar Bisa Diedit
+              <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                {lang === 'id'
+                  ? 'Salin Konten Bawaan ke Cloud Agar Bisa Diedit'
+                  : 'Sync Default Content to Cloud for Editing'}
               </h2>
-              <p className="text-sm text-slate-600">
-                Sebagian konten bawaan website (seperti proyek, pendidikan, atau keahlian) belum tersimpan di Cloud Firestore. Klik tombol di samping untuk menyalin bagian yang belum ada tanpa menimpa data yang sudah Anda edit.
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {lang === 'id'
+                  ? 'Sebagian konten bawaan website (seperti proyek, pendidikan, atau keahlian) belum tersimpan di Cloud Firestore. Klik tombol di samping untuk menyalin bagian yang belum ada tanpa menimpa data yang sudah Anda edit.'
+                  : 'Some default website sections are not yet saved in Cloud Firestore. Click the button to copy missing items without overwriting your existing edits.'}
               </p>
             </div>
             <button
               type="button"
               onClick={handleSeedCv}
               disabled={seedingCv}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-700 text-white text-sm font-medium rounded-xl hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-700 dark:bg-blue-600 text-white text-sm font-medium rounded-xl hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
               <Database className="w-4 h-4" aria-hidden="true" />
-              <span>{seedingCv ? 'Menyinkronkan...' : 'Salin Konten ke Cloud'}</span>
+              <span>
+                {seedingCv
+                  ? lang === 'id'
+                    ? 'Menyinkronkan...'
+                    : 'Syncing...'
+                  : lang === 'id'
+                    ? 'Salin Konten ke Cloud'
+                    : 'Sync Content to Cloud'}
+              </span>
             </button>
           </div>
         )}
@@ -790,32 +957,36 @@ export function AdminDashboard({
           <section className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h1 className="font-display text-2xl font-bold text-slate-900">
-                  Manajemen Konten Portofolio
+                <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+                  {lang === 'id' ? 'Manajemen Konten Portofolio' : 'Portfolio Content Manager'}
                 </h1>
-                <p className="text-sm text-slate-600">
-                  Tambah, ubah, publikasikan, atau hapus proyek beserta lampiran foto dan video.
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  {lang === 'id'
+                    ? 'Tambah, ubah, publikasikan, atau hapus proyek beserta lampiran foto dan video.'
+                    : 'Add, edit, publish, or remove projects along with photo and video attachments.'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={openCreatePortfolio}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-700 text-white text-sm font-medium rounded-xl hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-700 dark:bg-blue-600 text-white text-sm font-medium rounded-xl hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Tambah Konten</span>
+                <span>{lang === 'id' ? 'Tambah Konten' : 'Add Project'}</span>
               </button>
             </div>
 
             {loadingCloud ? (
-              <div className="bg-white border border-slate-200 rounded-2xl p-8 text-sm text-slate-500">
-                Memuat konten dari Firestore...
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-sm text-slate-500 dark:text-slate-400">
+                {lang === 'id' ? 'Memuat konten dari Firestore...' : 'Loading content from Firestore...'}
               </div>
             ) : (
-              <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-200">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-200 dark:divide-slate-800">
                 {portfolioList.length === 0 ? (
-                  <div className="p-8 text-center text-sm text-slate-500">
-                    Belum ada proyek tersimpan di cloud. Klik &ldquo;Salin Konten ke Cloud&rdquo; di atas atau klik &ldquo;Tambah Konten&rdquo;.
+                  <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                    {lang === 'id'
+                      ? 'Belum ada proyek tersimpan di cloud. Klik "Salin Konten ke Cloud" di atas atau klik "Tambah Konten".'
+                      : 'No projects saved in the cloud yet. Click "Sync Content to Cloud" above or "Add Project".'}
                   </div>
                 ) : (
                   portfolioList.map((item) => (
@@ -824,7 +995,7 @@ export function AdminDashboard({
                       className="p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                     >
                       <div className="flex items-start gap-4 min-w-0">
-                        <div className="w-24 h-16 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
+                        <div className="w-24 h-16 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 overflow-hidden shrink-0 flex items-center justify-center">
                           {item.coverImageUrl ? (
                             <MediaPreview
                               url={item.coverImageUrl}
@@ -833,31 +1004,39 @@ export function AdminDashboard({
                               compact
                             />
                           ) : item.videoUrl ? (
-                            <Film className="w-6 h-6 text-blue-600" />
+                            <Film className="w-6 h-6 text-blue-600 dark:text-blue-400" />
                           ) : (
                             <ImageIcon className="w-6 h-6 text-slate-400" />
                           )}
                         </div>
                         <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                            <span className="font-medium text-blue-700">{item.category}</span>
+                          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                            <span className="font-medium text-blue-700 dark:text-blue-400">{item.category}</span>
                             <span aria-hidden="true">·</span>
                             <span className="font-mono tabular-nums">{item.period}</span>
                             <span aria-hidden="true">·</span>
-                            <span className={item.published ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
-                              {item.published ? 'Publik' : 'Draft'}
+                            <span
+                              className={
+                                item.published
+                                  ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                                  : 'text-amber-700 dark:text-amber-400 font-medium'
+                              }
+                            >
+                              {item.published ? (lang === 'id' ? 'Publik' : 'Published') : 'Draft'}
                             </span>
                             {item.featured && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="text-slate-900 font-medium">Unggulan</span>
+                                <span className="text-slate-900 dark:text-white font-medium">
+                                  {lang === 'id' ? 'Unggulan' : 'Featured'}
+                                </span>
                               </>
                             )}
                           </div>
-                          <h3 className="font-display text-base font-semibold text-slate-900 truncate">
+                          <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white truncate">
                             {item.title}
                           </h3>
-                          <p className="text-xs text-slate-600 line-clamp-1">{item.summary}</p>
+                          <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1">{item.summary}</p>
                         </div>
                       </div>
 
@@ -865,20 +1044,28 @@ export function AdminDashboard({
                         <button
                           type="button"
                           onClick={() => togglePublishPortfolio(item)}
-                          title={item.published ? 'Jadikan Draft' : 'Publikasikan'}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                          title={item.published ? 'Set Draft' : 'Publish'}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                         >
                           {item.published ? (
                             <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
                           ) : (
                             <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                           )}
-                          <span>{item.published ? 'Sembunyikan' : 'Publikasikan'}</span>
+                          <span>
+                            {item.published
+                              ? lang === 'id'
+                                ? 'Sembunyikan'
+                                : 'Hide'
+                              : lang === 'id'
+                                ? 'Publikasikan'
+                                : 'Publish'}
+                          </span>
                         </button>
                         <button
                           type="button"
                           onClick={() => openEditPortfolio(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Edit</span>
@@ -892,10 +1079,10 @@ export function AdminDashboard({
                               title: item.title,
                             })
                           }
-                          className="inline-flex items-center gap-1.5 px-3 py-2 border border-red-200 text-red-700 rounded-lg text-xs font-medium hover:bg-red-50 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-2 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 rounded-lg text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Hapus</span>
+                          <span>{lang === 'id' ? 'Hapus' : 'Delete'}</span>
                         </button>
                       </div>
                     </div>
@@ -911,35 +1098,39 @@ export function AdminDashboard({
           <section className="space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h1 className="font-display text-2xl font-bold text-slate-900">
-                  Manajemen Pengalaman, Pendidikan, Sertifikasi & Keahlian
+                <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+                  {lang === 'id'
+                    ? 'Manajemen Pengalaman, Pendidikan, Sertifikasi & Keahlian'
+                    : 'Experience, Education, Certifications & Skills Manager'}
                 </h1>
-                <p className="text-sm text-slate-600">
-                  Kelola seluruh bagian riwayat karier, pendidikan, sertifikasi BNSP, pelatihan, prestasi, hingga daftar kompetensi teknis.
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  {lang === 'id'
+                    ? 'Kelola seluruh bagian riwayat karier, pendidikan, sertifikasi BNSP, pelatihan, prestasi, hingga daftar kompetensi teknis.'
+                    : 'Manage your career history, education, BNSP certifications, training courses, awards, and technical competencies.'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => openCreateSection()}
-                className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-700 text-white text-sm font-medium rounded-xl hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-700 dark:bg-blue-600 text-white text-sm font-medium rounded-xl hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Plus className="w-4 h-4" aria-hidden="true" />
-                <span>Tambah Entri</span>
+                <span>{lang === 'id' ? 'Tambah Entri' : 'Add Entry'}</span>
               </button>
             </div>
 
             {/* Category Filter Tabs */}
-            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-200/70 rounded-xl w-fit">
+            <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-200/70 dark:bg-slate-800/90 rounded-xl w-fit">
               <button
                 type="button"
                 onClick={() => setSectionFilter('all')}
                 className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                   sectionFilter === 'all'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                Semua ({sectionList.length})
+                {t.portfolio.all} ({sectionList.length})
               </button>
               {SECTION_TYPES.map((st) => {
                 const count = sectionList.filter((s) => s.sectionType === st).length;
@@ -950,20 +1141,22 @@ export function AdminDashboard({
                     onClick={() => setSectionFilter(st)}
                     className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                       sectionFilter === st
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
+                        ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    {SECTION_LABELS[st]} ({count})
+                    {sectionLabels[st]} ({count})
                   </button>
                 );
               })}
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-200">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl divide-y divide-slate-200 dark:divide-slate-800">
               {filteredSections.length === 0 ? (
-                <div className="p-8 text-center text-sm text-slate-500">
-                  Belum ada entri pada kategori ini. Klik &ldquo;Salin Konten ke Cloud&rdquo; di atas atau &ldquo;Tambah Entri&rdquo;.
+                <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                  {lang === 'id'
+                    ? 'Belum ada entri pada kategori ini. Klik "Salin Konten ke Cloud" di atas atau "Tambah Entri".'
+                    : 'No entries in this category yet. Click "Sync Content to Cloud" above or "Add Entry".'}
                 </div>
               ) : (
                 filteredSections.map((sec) => (
@@ -972,21 +1165,27 @@ export function AdminDashboard({
                     className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
                     <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                        <span className="font-medium text-blue-700">
-                          {SECTION_LABELS[sec.sectionType]}
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-medium text-blue-700 dark:text-blue-400">
+                          {sectionLabels[sec.sectionType]}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">{sec.period}</span>
                         <span aria-hidden="true">·</span>
-                        <span className={sec.published ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
-                          {sec.published ? 'Publik' : 'Draft'}
+                        <span
+                          className={
+                            sec.published
+                              ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                              : 'text-amber-700 dark:text-amber-400 font-medium'
+                          }
+                        >
+                          {sec.published ? (lang === 'id' ? 'Publik' : 'Published') : 'Draft'}
                         </span>
                       </div>
-                      <h3 className="font-display text-base font-semibold text-slate-900">
+                      <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
                         {sec.title}
                       </h3>
-                      <p className="text-xs text-slate-600 line-clamp-1">
+                      <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-1">
                         {sec.subtitle || sec.details.replace(/\n/g, ' · ')}
                       </p>
                     </div>
@@ -995,19 +1194,27 @@ export function AdminDashboard({
                       <button
                         type="button"
                         onClick={() => togglePublishSection(sec)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                       >
                         {sec.published ? (
                           <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
                         ) : (
                           <Eye className="w-3.5 h-3.5" aria-hidden="true" />
                         )}
-                        <span>{sec.published ? 'Sembunyikan' : 'Tampilkan'}</span>
+                        <span>
+                          {sec.published
+                            ? lang === 'id'
+                              ? 'Sembunyikan'
+                              : 'Hide'
+                            : lang === 'id'
+                              ? 'Tampilkan'
+                              : 'Show'}
+                        </span>
                       </button>
                       <button
                         type="button"
                         onClick={() => openEditSection(sec)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Edit</span>
@@ -1021,10 +1228,10 @@ export function AdminDashboard({
                             title: sec.title,
                           })
                         }
-                        className="inline-flex items-center gap-1.5 px-3 py-2 border border-red-200 text-red-700 rounded-lg text-xs font-medium hover:bg-red-50 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 rounded-lg text-xs font-medium hover:bg-red-50 dark:hover:bg-red-950/50 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>Hapus</span>
+                        <span>{lang === 'id' ? 'Hapus' : 'Delete'}</span>
                       </button>
                     </div>
                   </div>
@@ -1037,35 +1244,40 @@ export function AdminDashboard({
         {/* TAB 3: HERO, KPI, TEKS BERJALAN, BAHASA & KONTAK */}
         {activeTab === 'profile' && (
           <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-            <form
-              onSubmit={handleSaveProfile}
-              className="lg:col-span-8 space-y-6"
-            >
+            <form onSubmit={handleSaveProfile} className="lg:col-span-8 space-y-6">
               {/* Card 1: Identitas & Hero Utama */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-5">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-5">
                 <div>
-                  <h1 className="font-display text-2xl font-bold text-slate-900">
-                    Hero, Identitas & Foto Profil
+                  <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
+                    {lang === 'id'
+                      ? 'Hero, Identitas & Foto Profil Tanpa Latar Belakang'
+                      : 'Hero, Identity & Cutout Profile Portrait'}
                   </h1>
-                  <p className="text-sm text-slate-600 mt-1">
-                    Atur judul utama, ringkasan pembuka, nama navbar, dan kartu profil di bagian atas halaman.
+                  <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
+                    {lang === 'id'
+                      ? 'Atur judul utama, ringkasan pembuka, nama navbar, serta foto profil estetik tanpa latar belakang di bagian Hero.'
+                      : 'Configure main headline, summary, navbar brand, and background-free Hero portrait.'}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <label className="block space-y-1.5 text-sm">
-                    <span className="font-medium text-slate-700">Nama Brand (Navbar)</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Nama Brand (Navbar)
+                    </span>
                     <input
                       type="text"
                       value={siteProfile.brandName}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, brandName: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      className={inputCls}
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm">
-                    <span className="font-medium text-slate-700">Nama Lengkap</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Nama Lengkap
+                    </span>
                     <input
                       type="text"
                       required
@@ -1073,11 +1285,13 @@ export function AdminDashboard({
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, fullName: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      className={inputCls}
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm sm:col-span-2">
-                    <span className="font-medium text-slate-700">Jabatan / Peran</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Jabatan / Peran
+                    </span>
                     <input
                       type="text"
                       required
@@ -1085,13 +1299,15 @@ export function AdminDashboard({
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, roleTitle: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      className={inputCls}
                     />
                   </label>
                 </div>
 
                 <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium text-slate-700">Headline Utama</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    Headline Utama
+                  </span>
                   <input
                     type="text"
                     required
@@ -1099,12 +1315,14 @@ export function AdminDashboard({
                     onChange={(e) =>
                       setSiteProfile({ ...siteProfile, headline: e.target.value })
                     }
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className={inputCls}
                   />
                 </label>
 
                 <label className="block space-y-1.5 text-sm">
-                  <span className="font-medium text-slate-700">Ringkasan Profil</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    Ringkasan Profil
+                  </span>
                   <textarea
                     rows={4}
                     required
@@ -1112,25 +1330,39 @@ export function AdminDashboard({
                     onChange={(e) =>
                       setSiteProfile({ ...siteProfile, summary: e.target.value })
                     }
-                    className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className={inputCls}
                   />
                 </label>
 
-                <div className="space-y-2">
-                  <span className="block text-sm font-medium text-slate-700">
-                    Foto Profil Hero (Jika diisi, menggantikan kartu profil gelap di kanan)
-                  </span>
+                {/* Hero Background-Free Profile Photo Controls */}
+                <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                      Foto Profil Hero (PNG Transparan / Tanpa Latar Belakang)
+                    </span>
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoCutoutAvatar}
+                        onChange={(e) => setAutoCutoutAvatar(e.target.checked)}
+                        className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600"
+                      />
+                      <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                      <span>Hapus Latar Polos Otomatis saat Unggah</span>
+                    </label>
+                  </div>
+
                   <div className="flex flex-col sm:flex-row gap-2">
                     <input
                       type="url"
-                      placeholder="Tempel URL foto atau unggah file..."
+                      placeholder="Tempel URL foto PNG transparan (https://...)"
                       value={siteProfile.avatarUrl}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, avatarUrl: e.target.value })
                       }
-                      className="flex-1 px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      className="flex-1 px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
                     />
-                    <label className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 hover:bg-slate-200 cursor-pointer shrink-0">
+                    <label className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shrink-0">
                       <Upload className="w-4 h-4" aria-hidden="true" />
                       <span>
                         {uploadTarget === 'avatar' && uploadPercent !== null
@@ -1145,92 +1377,143 @@ export function AdminDashboard({
                       />
                     </label>
                   </div>
+
+                  {(cutoutDownloadUrl || siteProfile.avatarUrl.trim()) && (
+                    <div className="flex flex-col sm:flex-row items-center gap-4 pt-2">
+                      <div className="w-28 h-28 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:10px_10px] flex items-end justify-center shrink-0">
+                        <MediaPreview
+                          url={cutoutDownloadUrl || siteProfile.avatarUrl}
+                          alt="Preview Foto Tanpa Latar"
+                          objectFit="contain"
+                          className="w-full h-full"
+                        />
+                      </div>
+                      <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
+                        <p>
+                          Pratinjau pada kanvas transparan. Di halaman utama, foto akan tampil langsung menyatu di atas kanvas terang maupun gelap tanpa kotak latar.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {cutoutDownloadUrl && (
+                            <a
+                              href={cutoutDownloadUrl}
+                              download="profile-cutout.png"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-blue-600 text-white font-medium hover:bg-blue-700"
+                            >
+                              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Unduh PNG Transparan</span>
+                            </a>
+                          )}
+                          {siteProfile.avatarUrl.trim() && (
+                            <button
+                              type="button"
+                              onClick={() => setSiteProfile({ ...siteProfile, avatarUrl: '' })}
+                              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              Hapus Foto Hero
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Kartu Profil Kanan */}
-                <div className="pt-4 border-t border-slate-200 space-y-4">
-                  <h2 className="font-display text-base font-semibold text-slate-900">
-                    Isi Kartu Profil Kanan (Saat Tanpa Foto Profil)
+                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
+                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                    Detail Profil Kanan (Organisasi, Fokus & Badge)
                   </h2>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <label className="block space-y-1 text-xs">
-                      <span className="font-medium text-slate-700">Organisasi / Tempat Kerja</span>
+                      <span className="font-medium text-slate-700 dark:text-slate-300">
+                        Organisasi / Tempat Kerja
+                      </span>
                       <input
                         type="text"
                         value={siteProfile.heroOrgLabel}
                         onChange={(e) =>
                           setSiteProfile({ ...siteProfile, heroOrgLabel: e.target.value })
                         }
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                        className={inputCls}
                       />
                     </label>
                     <label className="block space-y-1 text-xs">
-                      <span className="font-medium text-slate-700">Fokus Utama</span>
+                      <span className="font-medium text-slate-700 dark:text-slate-300">
+                        Fokus Utama
+                      </span>
                       <input
                         type="text"
                         value={siteProfile.heroFocusValue}
                         onChange={(e) =>
                           setSiteProfile({ ...siteProfile, heroFocusValue: e.target.value })
                         }
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                        className={inputCls}
                       />
                     </label>
                     <label className="block space-y-1 text-xs">
-                      <span className="font-medium text-slate-700">Pendidikan Singkat</span>
+                      <span className="font-medium text-slate-700 dark:text-slate-300">
+                        Pendidikan Singkat
+                      </span>
                       <input
                         type="text"
                         value={siteProfile.heroEducationValue}
                         onChange={(e) =>
                           setSiteProfile({ ...siteProfile, heroEducationValue: e.target.value })
                         }
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                        className={inputCls}
                       />
                     </label>
                     <label className="block space-y-1 text-xs">
-                      <span className="font-medium text-slate-700">Sertifikasi Singkat</span>
+                      <span className="font-medium text-slate-700 dark:text-slate-300">
+                        Sertifikasi Singkat
+                      </span>
                       <input
                         type="text"
                         value={siteProfile.heroCertValue}
                         onChange={(e) =>
                           setSiteProfile({ ...siteProfile, heroCertValue: e.target.value })
                         }
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                        className={inputCls}
                       />
                     </label>
                     <label className="block space-y-1 text-xs">
-                      <span className="font-medium text-slate-700">Stack Inti</span>
+                      <span className="font-medium text-slate-700 dark:text-slate-300">
+                        Stack Inti
+                      </span>
                       <input
                         type="text"
                         value={siteProfile.heroStackValue}
                         onChange={(e) =>
                           setSiteProfile({ ...siteProfile, heroStackValue: e.target.value })
                         }
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                        className={inputCls}
                       />
                     </label>
                     <label className="block space-y-1 text-xs">
-                      <span className="font-medium text-slate-700">Label Pojok Bawah (misal TOEP 510)</span>
+                      <span className="font-medium text-slate-700 dark:text-slate-300">
+                        Label Pojok Bawah (misal TOEP 510)
+                      </span>
                       <input
                         type="text"
                         value={siteProfile.heroBadgeValue}
                         onChange={(e) =>
                           setSiteProfile({ ...siteProfile, heroBadgeValue: e.target.value })
                         }
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                        className={inputCls}
                       />
                     </label>
                   </div>
                 </div>
               </div>
 
-              {/* Card 2: 4 Kartu KPI */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-4">
+              {/* Card 2: Kartu KPI */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-4">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <h2 className="font-display text-lg font-semibold text-slate-900">
+                    <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                       Kartu KPI Utama (Di Bawah Hero)
                     </h2>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       Maksimal {SCHEMA_LIMITS.siteProfile.kpiMaxCount} metrik ringkasan.
                     </p>
                   </div>
@@ -1243,7 +1526,7 @@ export function AdminDashboard({
                           kpis: [...prev.kpis, { value: 'Baru', label: 'Keterangan KPI' }],
                         }))
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Tambah KPI</span>
@@ -1255,7 +1538,7 @@ export function AdminDashboard({
                   {siteProfile.kpis.map((kpi, idx) => (
                     <div
                       key={idx}
-                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-3 bg-slate-50 border border-slate-200 rounded-xl"
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-3 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl"
                     >
                       <input
                         type="text"
@@ -1266,7 +1549,7 @@ export function AdminDashboard({
                           next[idx] = { ...next[idx], value: e.target.value };
                           setSiteProfile({ ...siteProfile, kpis: next });
                         }}
-                        className="sm:col-span-4 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium"
+                        className="sm:col-span-4 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-medium text-slate-900 dark:text-slate-100"
                       />
                       <input
                         type="text"
@@ -1277,7 +1560,7 @@ export function AdminDashboard({
                           next[idx] = { ...next[idx], label: e.target.value };
                           setSiteProfile({ ...siteProfile, kpis: next });
                         }}
-                        className="sm:col-span-7 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm"
+                        className="sm:col-span-7 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100"
                       />
                       <button
                         type="button"
@@ -1288,7 +1571,7 @@ export function AdminDashboard({
                           }))
                         }
                         aria-label={`Hapus KPI ${idx + 1}`}
-                        className="sm:col-span-1 h-9 flex items-center justify-center text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                        className="sm:col-span-1 h-9 flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1298,12 +1581,12 @@ export function AdminDashboard({
               </div>
 
               {/* Card 3: Teks Berjalan (Marquee) */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-4">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-4">
                 <div>
-                  <h2 className="font-display text-lg font-semibold text-slate-900">
+                  <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                     Teks Berjalan (Marquee Kanan ke Kiri)
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Daftar kata kunci yang berjalan di pita pemisah halaman (maksimal {SCHEMA_LIMITS.siteProfile.marqueeMaxCount} item).
                   </p>
                 </div>
@@ -1314,7 +1597,7 @@ export function AdminDashboard({
                     value={newMarqueeText}
                     onChange={(e) => setNewMarqueeText(e.target.value)}
                     placeholder="Tambah topik teks berjalan..."
-                    className="flex-1 px-3.5 py-2 border border-slate-200 rounded-xl text-sm"
+                    className={inputCls}
                   />
                   <button
                     type="button"
@@ -1329,7 +1612,7 @@ export function AdminDashboard({
                       }));
                       setNewMarqueeText('');
                     }}
-                    className="px-4 py-2 bg-slate-900 text-white text-xs font-medium rounded-xl hover:bg-slate-800 cursor-pointer shrink-0"
+                    className="px-4 py-2 bg-slate-900 dark:bg-blue-600 text-white text-xs font-medium rounded-xl hover:bg-slate-800 dark:hover:bg-blue-500 cursor-pointer shrink-0"
                   >
                     Tambah
                   </button>
@@ -1346,7 +1629,7 @@ export function AdminDashboard({
                           next[idx] = e.target.value;
                           setSiteProfile({ ...siteProfile, marqueeItems: next });
                         }}
-                        className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-sm"
+                        className="flex-1 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-slate-100"
                       />
                       <button
                         type="button"
@@ -1357,7 +1640,7 @@ export function AdminDashboard({
                           }))
                         }
                         aria-label={`Hapus item marquee ${idx + 1}`}
-                        className="p-2 text-red-600 hover:bg-red-50 rounded-lg cursor-pointer"
+                        className="p-2 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-lg cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1367,132 +1650,146 @@ export function AdminDashboard({
               </div>
 
               {/* Card 4: Judul Seksi, Bahasa, CV & Kontak */}
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-5">
-                <h2 className="font-display text-lg font-semibold text-slate-900">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-5">
+                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                   Teks Seksi, Bahasa, Kontak & File CV
                 </h2>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <label className="block space-y-1.5 text-sm sm:col-span-2">
-                    <span className="font-medium text-slate-700">Judul Seksi Portofolio</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Judul Seksi Portofolio
+                    </span>
                     <input
                       type="text"
                       value={siteProfile.portfolioHeading}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, portfolioHeading: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                      className={inputCls}
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm sm:col-span-2">
-                    <span className="font-medium text-slate-700">Subjudul Seksi Portofolio</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Subjudul Seksi Portofolio
+                    </span>
                     <textarea
                       rows={2}
                       value={siteProfile.portfolioSubtitle}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, portfolioSubtitle: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                      className={inputCls}
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm sm:col-span-2">
-                    <span className="font-medium text-slate-700">Subjudul Seksi Keahlian</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Subjudul Seksi Keahlian
+                    </span>
                     <input
                       type="text"
                       value={siteProfile.skillsSubtitle}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, skillsSubtitle: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                      className={inputCls}
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm sm:col-span-2">
-                    <span className="font-medium text-slate-700">Bahasa yang Dikuasai</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Bahasa yang Dikuasai
+                    </span>
                     <input
                       type="text"
                       value={siteProfile.languagesText}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, languagesText: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                      className={inputCls}
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm sm:col-span-2">
-                    <span className="font-medium text-slate-700">Judul Seksi Kontak</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Judul Seksi Kontak
+                    </span>
                     <input
                       type="text"
                       value={siteProfile.contactHeading}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, contactHeading: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                      className={inputCls}
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm sm:col-span-2">
-                    <span className="font-medium text-slate-700">Deskripsi Ajakan Kontak</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Deskripsi Ajakan Kontak
+                    </span>
                     <textarea
                       rows={2}
                       value={siteProfile.contactDescription}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, contactDescription: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                      className={inputCls}
                     />
                   </label>
 
                   <label className="block space-y-1.5 text-sm">
-                    <span className="font-medium text-slate-700">Lokasi</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">Lokasi</span>
                     <input
                       type="text"
                       value={siteProfile.location}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, location: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                      className={inputCls}
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm">
-                    <span className="font-medium text-slate-700">Email Publik</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">Email Publik</span>
                     <input
                       type="email"
                       value={siteProfile.publicEmail}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, publicEmail: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                      className={inputCls}
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm">
-                    <span className="font-medium text-slate-700">Nomor Telepon</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">Nomor Telepon</span>
                     <input
                       type="text"
                       value={siteProfile.phoneDisplay}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, phoneDisplay: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                      className={inputCls}
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm">
-                    <span className="font-medium text-slate-700">URL LinkedIn</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">URL LinkedIn</span>
                     <input
                       type="url"
                       value={siteProfile.linkedinUrl}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, linkedinUrl: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm"
+                      className={inputCls}
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm sm:col-span-2">
-                    <span className="font-medium text-slate-700">Tautan File CV (PDF)</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      Tautan File CV (PDF)
+                    </span>
                     <input
                       type="text"
                       value={siteProfile.cvUrl}
                       onChange={(e) =>
                         setSiteProfile({ ...siteProfile, cvUrl: e.target.value })
                       }
-                      className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm font-mono text-xs"
+                      className={`${inputCls} font-mono text-xs`}
                     />
                   </label>
                 </div>
@@ -1500,33 +1797,39 @@ export function AdminDashboard({
                 <button
                   type="submit"
                   disabled={savingProfile}
-                  className="px-6 py-3 bg-blue-700 text-white text-sm font-medium rounded-xl hover:bg-blue-800 transition-colors disabled:opacity-60 cursor-pointer"
+                  className="px-6 py-3 bg-blue-700 dark:bg-blue-600 text-white text-sm font-medium rounded-xl hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors disabled:opacity-60 cursor-pointer"
                 >
-                  {savingProfile ? 'Menyimpan...' : 'Simpan Seluruh Pengaturan Halaman'}
+                  {savingProfile
+                    ? lang === 'id'
+                      ? 'Menyimpan...'
+                      : 'Saving...'
+                    : lang === 'id'
+                      ? 'Simpan Seluruh Pengaturan Halaman'
+                      : 'Save All Page Settings'}
                 </button>
               </div>
             </form>
 
             {/* Cloud & GitHub Pages Guide */}
             <aside className="lg:col-span-4 space-y-6">
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4 sticky top-24">
-                <h2 className="font-display text-lg font-semibold text-slate-900">
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-4 sticky top-24">
+                <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
                   Sinkronisasi & Hosting GitHub Pages
                 </h2>
-                <p className="text-sm text-slate-600 leading-relaxed">
+                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   Seluruh konten yang Anda ubah di panel admin tersimpan di Cloud Firestore dan langsung tampil tanpa perlu deploy ulang GitHub Pages.
                 </p>
-                <ol className="text-sm text-slate-700 space-y-2.5 list-decimal pl-5">
+                <ol className="text-sm text-slate-700 dark:text-slate-300 space-y-2.5 list-decimal pl-5">
                   <li>
                     Pastikan <strong>Settings → Pages → Source</strong> di repository GitHub Anda disetel ke <strong>GitHub Actions</strong>.
                   </li>
                   <li>
-                    Tambahkan domain <span className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded">mfrzkndi.github.io</span> di{' '}
+                    Tambahkan domain <span className="font-mono text-xs bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">mfrzkndi.github.io</span> di{' '}
                     <a
                       href="https://console.firebase.google.com/project/fifth-reference-sdrm3/authentication/settings"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-blue-700 underline hover:text-blue-800"
+                      className="text-blue-700 dark:text-blue-400 underline hover:text-blue-800 dark:hover:text-blue-300"
                     >
                       Firebase Console → Authentication → Authorized Domains
                     </a>{' '}
@@ -1534,12 +1837,12 @@ export function AdminDashboard({
                     <span className="font-mono text-xs">https://mfrzkndi.github.io/MyPortfolio/</span>.
                   </li>
                 </ol>
-                <div className="pt-3 border-t border-slate-200">
+                <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
                   <button
                     type="button"
                     onClick={handleSeedCv}
                     disabled={seedingCv}
-                    className="w-full py-2.5 px-4 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 hover:bg-slate-50 cursor-pointer"
+                    className="w-full py-2.5 px-4 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                   >
                     {seedingCv ? 'Menyinkronkan...' : 'Salin Konten Bawaan yang Belum Ada'}
                   </button>
@@ -1559,16 +1862,16 @@ export function AdminDashboard({
         >
           <form
             onSubmit={handleSavePortfolio}
-            className="bg-white border border-slate-200 rounded-2xl max-w-3xl w-full p-6 sm:p-8 space-y-5 my-auto max-h-[90vh] overflow-y-auto"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-3xl w-full p-6 sm:p-8 space-y-5 my-auto max-h-[90vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-              <h2 className="font-display text-xl font-bold text-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+              <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
                 {editingPortfolioId ? 'Edit Konten Portofolio' : 'Tambah Konten Portofolio'}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowPortfolioForm(false)}
-                className="text-sm text-slate-500 hover:text-slate-900 cursor-pointer"
+                className="text-sm text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
               >
                 Batal
               </button>
@@ -1576,7 +1879,7 @@ export function AdminDashboard({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block space-y-1.5 text-sm sm:col-span-2">
-                <span className="font-medium text-slate-700">Judul Proyek / Konten</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Judul Proyek / Konten</span>
                 <input
                   type="text"
                   required
@@ -1585,12 +1888,12 @@ export function AdminDashboard({
                     setPortfolioForm({ ...portfolioForm, title: e.target.value })
                   }
                   placeholder="Contoh: Auto Dispatch System & Fleet Optimization"
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={inputCls}
                 />
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">Kategori</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Kategori</span>
                 <select
                   value={portfolioForm.category}
                   onChange={(e) =>
@@ -1599,7 +1902,7 @@ export function AdminDashboard({
                       category: e.target.value as PortfolioCategory,
                     })
                   }
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={inputCls}
                 >
                   {PORTFOLIO_CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -1610,7 +1913,7 @@ export function AdminDashboard({
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">Periode / Tanggal</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Periode / Tanggal</span>
                 <input
                   type="text"
                   required
@@ -1619,24 +1922,24 @@ export function AdminDashboard({
                     setPortfolioForm({ ...portfolioForm, period: e.target.value })
                   }
                   placeholder="Contoh: Mei 2025 atau Nov 2022 – Sekarang"
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={inputCls}
                 />
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">Organisasi / Klien</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Organisasi / Klien</span>
                 <input
                   type="text"
                   value={portfolioForm.organization}
                   onChange={(e) =>
                     setPortfolioForm({ ...portfolioForm, organization: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={inputCls}
                 />
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">Dampak / Hasil Utama</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Dampak / Hasil Utama</span>
                 <input
                   type="text"
                   value={portfolioForm.impactMetric}
@@ -1644,13 +1947,15 @@ export function AdminDashboard({
                     setPortfolioForm({ ...portfolioForm, impactMetric: e.target.value })
                   }
                   placeholder="Contoh: Finalis ANNOVA 2025 / Efisiensi +18%"
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={inputCls}
                 />
               </label>
             </div>
 
             <label className="block space-y-1.5 text-sm">
-              <span className="font-medium text-slate-700">Ringkasan Singkat (Tampil di Kartu)</span>
+              <span className="font-medium text-slate-700 dark:text-slate-300">
+                Ringkasan Singkat (Tampil di Kartu)
+              </span>
               <textarea
                 rows={2}
                 required
@@ -1658,12 +1963,12 @@ export function AdminDashboard({
                 onChange={(e) =>
                   setPortfolioForm({ ...portfolioForm, summary: e.target.value })
                 }
-                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className={inputCls}
               />
             </label>
 
             <label className="block space-y-1.5 text-sm">
-              <span className="font-medium text-slate-700">Deskripsi Lengkap</span>
+              <span className="font-medium text-slate-700 dark:text-slate-300">Deskripsi Lengkap</span>
               <textarea
                 rows={4}
                 required
@@ -1671,25 +1976,27 @@ export function AdminDashboard({
                 onChange={(e) =>
                   setPortfolioForm({ ...portfolioForm, description: e.target.value })
                 }
-                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className={inputCls}
               />
             </label>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <label className="block space-y-1.5 text-sm sm:col-span-2">
-                <span className="font-medium text-slate-700">Perangkat / Tools (pisahkan koma)</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">
+                  Perangkat / Tools (pisahkan koma)
+                </span>
                 <input
                   type="text"
                   required
                   value={toolsText}
                   onChange={(e) => setToolsText(e.target.value)}
                   placeholder="SQL Server, Power BI, Python"
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={inputCls}
                 />
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">Urutan Tampil</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Urutan Tampil</span>
                 <input
                   type="number"
                   min={0}
@@ -1701,20 +2008,20 @@ export function AdminDashboard({
                       sortOrder: Number(e.target.value) || 0,
                     })
                   }
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={`${inputCls} tabular-nums`}
                 />
               </label>
             </div>
 
             {/* Lampiran Foto & Video */}
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-4">
-              <h3 className="font-display text-sm font-semibold text-slate-900">
+            <div className="p-4 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl space-y-4">
+              <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
                 Lampiran Foto & Video
               </h3>
 
               {/* Cover Photo */}
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-slate-700">
+                <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Foto Sampul (URL Gambar atau Unggah Foto)
                 </span>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -1725,9 +2032,9 @@ export function AdminDashboard({
                       setPortfolioForm({ ...portfolioForm, coverImageUrl: e.target.value })
                     }
                     placeholder="https://... atau unggah file foto"
-                    className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="flex-1 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
-                  <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0">
+                  <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shrink-0">
                     <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>
                       {uploadTarget === 'cover' && uploadPercent !== null
@@ -1743,7 +2050,7 @@ export function AdminDashboard({
                   </label>
                 </div>
                 {portfolioForm.coverImageUrl && (
-                  <div className="mt-2 h-36 rounded-lg overflow-hidden border border-slate-200 bg-white">
+                  <div className="mt-2 h-36 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800">
                     <MediaPreview
                       url={portfolioForm.coverImageUrl}
                       alt="Preview Foto Sampul"
@@ -1755,7 +2062,7 @@ export function AdminDashboard({
 
               {/* Primary Video */}
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-slate-700">
+                <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Video Proyek (YouTube, Vimeo, Google Drive, MP4/WebM, atau Unggah Video)
                 </span>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -1766,9 +2073,9 @@ export function AdminDashboard({
                       setPortfolioForm({ ...portfolioForm, videoUrl: e.target.value })
                     }
                     placeholder="https://youtube.com/watch?v=... atau URL .mp4"
-                    className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="flex-1 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
-                  <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0">
+                  <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shrink-0">
                     <Film className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>
                       {uploadTarget === 'video' && uploadPercent !== null
@@ -1784,7 +2091,7 @@ export function AdminDashboard({
                   </label>
                 </div>
                 {portfolioForm.videoUrl && (
-                  <div className="mt-2 aspect-video rounded-lg overflow-hidden border border-slate-200 bg-black">
+                  <div className="mt-2 aspect-video rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-black">
                     <MediaPreview
                       url={portfolioForm.videoUrl}
                       alt="Preview Video"
@@ -1796,7 +2103,7 @@ export function AdminDashboard({
 
               {/* Additional Gallery Attachments */}
               <div className="space-y-2">
-                <span className="block text-xs font-medium text-slate-700">
+                <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Galeri Tambahan (Maksimal 8 Foto / Video)
                 </span>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -1805,7 +2112,7 @@ export function AdminDashboard({
                     value={newGalleryUrl}
                     onChange={(e) => setNewGalleryUrl(e.target.value)}
                     placeholder="Tempel URL foto atau video tambahan..."
-                    className="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="flex-1 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
                   <button
                     type="button"
@@ -1819,11 +2126,11 @@ export function AdminDashboard({
                       }));
                       setNewGalleryUrl('');
                     }}
-                    className="px-3.5 py-2 bg-slate-900 text-white rounded-lg text-xs font-medium hover:bg-slate-800 cursor-pointer shrink-0"
+                    className="px-3.5 py-2 bg-slate-900 dark:bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-slate-800 dark:hover:bg-blue-500 cursor-pointer shrink-0"
                   >
                     Tambah URL
                   </button>
-                  <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0">
+                  <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shrink-0">
                     <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>
                       {uploadTarget === 'gallery' && uploadPercent !== null
@@ -1849,7 +2156,7 @@ export function AdminDashboard({
                     {portfolioForm.galleryUrls.map((url, idx) => (
                       <div
                         key={`${url}-${idx}`}
-                        className="relative aspect-video rounded-lg overflow-hidden border border-slate-200 bg-white group"
+                        className="relative aspect-video rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 group"
                       >
                         <MediaPreview
                           url={url}
@@ -1885,9 +2192,9 @@ export function AdminDashboard({
                   onChange={(e) =>
                     setPortfolioForm({ ...portfolioForm, published: e.target.checked })
                   }
-                  className="w-4 h-4 rounded border-slate-300 text-blue-700"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-700"
                 />
-                <span className="text-slate-700">Publikasikan di halaman utama</span>
+                <span className="text-slate-700 dark:text-slate-300">Publikasikan di halaman utama</span>
               </label>
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
@@ -1896,24 +2203,24 @@ export function AdminDashboard({
                   onChange={(e) =>
                     setPortfolioForm({ ...portfolioForm, featured: e.target.checked })
                   }
-                  className="w-4 h-4 rounded border-slate-300 text-blue-700"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-700"
                 />
-                <span className="text-slate-700">Jadikan proyek unggulan</span>
+                <span className="text-slate-700 dark:text-slate-300">Jadikan proyek unggulan</span>
               </label>
             </div>
 
-            <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setShowPortfolioForm(false)}
-                className="px-4 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={savingPortfolio}
-                className="px-6 py-2.5 bg-blue-700 text-white rounded-xl text-sm font-medium hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
+                className="px-6 py-2.5 bg-blue-700 dark:bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-800 dark:hover:bg-blue-500 disabled:opacity-60 cursor-pointer"
               >
                 {savingPortfolio ? 'Menyimpan...' : 'Simpan Konten'}
               </button>
@@ -1931,16 +2238,16 @@ export function AdminDashboard({
         >
           <form
             onSubmit={handleSaveSection}
-            className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 sm:p-8 space-y-5 my-auto max-h-[90vh] overflow-y-auto"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-2xl w-full p-6 sm:p-8 space-y-5 my-auto max-h-[90vh] overflow-y-auto"
           >
-            <div className="flex items-center justify-between border-b border-slate-200 pb-4">
-              <h2 className="font-display text-xl font-bold text-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+              <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
                 {editingSectionId ? 'Edit Entri CV / Keahlian' : 'Tambah Entri CV / Keahlian'}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowSectionForm(false)}
-                className="text-sm text-slate-500 hover:text-slate-900 cursor-pointer"
+                className="text-sm text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
               >
                 Batal
               </button>
@@ -1948,7 +2255,7 @@ export function AdminDashboard({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">Jenis Bagian</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">Jenis Bagian</span>
                 <select
                   value={sectionForm.sectionType}
                   onChange={(e) =>
@@ -1957,18 +2264,18 @@ export function AdminDashboard({
                       sectionType: e.target.value as SectionType,
                     })
                   }
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={inputCls}
                 >
                   {SECTION_TYPES.map((st) => (
                     <option key={st} value={st}>
-                      {SECTION_LABELS[st]}
+                      {sectionLabels[st]}
                     </option>
                   ))}
                 </select>
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">
+                <span className="font-medium text-slate-700 dark:text-slate-300">
                   {sectionForm.sectionType === 'skill'
                     ? 'Label Tingkat (misal: Advanced)'
                     : 'Periode / Tahun'}
@@ -1980,12 +2287,12 @@ export function AdminDashboard({
                   onChange={(e) =>
                     setSectionForm({ ...sectionForm, period: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={inputCls}
                 />
               </label>
 
               <label className="block space-y-1.5 text-sm sm:col-span-2">
-                <span className="font-medium text-slate-700">
+                <span className="font-medium text-slate-700 dark:text-slate-300">
                   {sectionForm.sectionType === 'skill'
                     ? 'Nama Kelompok Keahlian (misal: Data & Analytics)'
                     : sectionForm.sectionType === 'education'
@@ -1999,12 +2306,12 @@ export function AdminDashboard({
                   onChange={(e) =>
                     setSectionForm({ ...sectionForm, title: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={inputCls}
                 />
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">
+                <span className="font-medium text-slate-700 dark:text-slate-300">
                   {sectionForm.sectionType === 'education'
                     ? 'Nama Universitas / Institusi'
                     : sectionForm.sectionType === 'skill'
@@ -2017,25 +2324,27 @@ export function AdminDashboard({
                   onChange={(e) =>
                     setSectionForm({ ...sectionForm, subtitle: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={inputCls}
                 />
               </label>
 
               <label className="block space-y-1.5 text-sm">
-                <span className="font-medium text-slate-700">Lokasi / No. Sertifikat</span>
+                <span className="font-medium text-slate-700 dark:text-slate-300">
+                  Lokasi / No. Sertifikat
+                </span>
                 <input
                   type="text"
                   value={sectionForm.location}
                   onChange={(e) =>
                     setSectionForm({ ...sectionForm, location: e.target.value })
                   }
-                  className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className={inputCls}
                 />
               </label>
             </div>
 
             <label className="block space-y-1.5 text-sm">
-              <span className="font-medium text-slate-700">
+              <span className="font-medium text-slate-700 dark:text-slate-300">
                 {sectionForm.sectionType === 'skill'
                   ? 'Daftar Keahlian (pisahkan tiap item dengan baris baru atau koma)'
                   : sectionForm.sectionType === 'education'
@@ -2048,13 +2357,13 @@ export function AdminDashboard({
                 onChange={(e) =>
                   setSectionForm({ ...sectionForm, details: e.target.value })
                 }
-                className="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className={inputCls}
               />
             </label>
 
             {sectionForm.sectionType !== 'skill' && (
               <div className="space-y-1.5">
-                <span className="block text-xs font-medium text-slate-700">
+                <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Lampiran Foto Sertifikat / Video Dokumentasi (Opsional)
                 </span>
                 <div className="flex flex-col sm:flex-row gap-2">
@@ -2065,9 +2374,9 @@ export function AdminDashboard({
                       setSectionForm({ ...sectionForm, mediaUrl: e.target.value })
                     }
                     placeholder="URL foto atau video..."
-                    className="flex-1 px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    className="flex-1 px-3 py-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
                   />
-                  <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-100 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-200 cursor-pointer shrink-0">
+                  <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer shrink-0">
                     <Upload className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>
                       {uploadTarget === 'sectionMedia' && uploadPercent !== null
@@ -2098,13 +2407,13 @@ export function AdminDashboard({
                   onChange={(e) =>
                     setSectionForm({ ...sectionForm, published: e.target.checked })
                   }
-                  className="w-4 h-4 rounded border-slate-300 text-blue-700"
+                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-700"
                 />
-                <span className="text-slate-700">Tampilkan di web publik</span>
+                <span className="text-slate-700 dark:text-slate-300">Tampilkan di web publik</span>
               </label>
 
               <label className="inline-flex items-center gap-2 text-sm">
-                <span className="text-slate-600">Urutan:</span>
+                <span className="text-slate-600 dark:text-slate-400">Urutan:</span>
                 <input
                   type="number"
                   min={0}
@@ -2116,23 +2425,23 @@ export function AdminDashboard({
                       sortOrder: Number(e.target.value) || 0,
                     })
                   }
-                  className="w-20 px-2.5 py-1.5 border border-slate-200 rounded-lg text-sm tabular-nums"
+                  className="w-20 px-2.5 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-sm tabular-nums text-slate-900 dark:text-slate-100"
                 />
               </label>
             </div>
 
-            <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
+            <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setShowSectionForm(false)}
-                className="px-4 py-2.5 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={savingSection}
-                className="px-6 py-2.5 bg-blue-700 text-white rounded-xl text-sm font-medium hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
+                className="px-6 py-2.5 bg-blue-700 dark:bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-800 dark:hover:bg-blue-500 disabled:opacity-60 cursor-pointer"
               >
                 {savingSection ? 'Menyimpan...' : 'Simpan Entri'}
               </button>
@@ -2148,19 +2457,21 @@ export function AdminDashboard({
           role="dialog"
           aria-modal="true"
         >
-          <div className="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 space-y-4">
-            <h2 className="font-display text-lg font-bold text-slate-900">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4">
+            <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
               Konfirmasi Hapus Konten
             </h2>
-            <p className="text-sm text-slate-600">
-              Apakah Anda yakin ingin menghapus <strong className="text-slate-900">&ldquo;{confirmDelete.title}&rdquo;</strong> secara permanen dari database cloud?
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              Apakah Anda yakin ingin menghapus{' '}
+              <strong className="text-slate-900 dark:text-white">&ldquo;{confirmDelete.title}&rdquo;</strong>{' '}
+              secara permanen dari database cloud?
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setConfirmDelete(null)}
                 disabled={deleting}
-                className="px-4 py-2 border border-slate-200 rounded-xl text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Batal
               </button>

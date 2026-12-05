@@ -12,7 +12,7 @@ export function ProjectVisual({ visualKey, category, title }: ProjectVisualProps
 
   if (key === 'dispatch' || key === 'Operations Research') {
     return (
-      <div className="relative w-full h-full bg-slate-900 text-slate-100 p-6 flex flex-col justify-between overflow-hidden">
+      <div className="relative w-full h-full bg-slate-900 dark:bg-slate-950 text-slate-100 p-6 flex flex-col justify-between overflow-hidden">
         <div className="flex items-center justify-between text-xs font-mono text-slate-400">
           <span>FLEET DISPATCH TOPOLOGY</span>
           <Truck className="w-4 h-4 text-blue-400" aria-hidden="true" />
@@ -41,7 +41,7 @@ export function ProjectVisual({ visualKey, category, title }: ProjectVisualProps
 
   if (key === 'safety' || key === 'Safety & Automation') {
     return (
-      <div className="relative w-full h-full bg-slate-900 text-slate-100 p-6 flex flex-col justify-between overflow-hidden">
+      <div className="relative w-full h-full bg-slate-900 dark:bg-slate-950 text-slate-100 p-6 flex flex-col justify-between overflow-hidden">
         <div className="flex items-center justify-between text-xs font-mono text-slate-400">
           <span>SAFETY TELEMETRY MATRIX</span>
           <ShieldAlert className="w-4 h-4 text-amber-400" aria-hidden="true" />
@@ -65,20 +65,20 @@ export function ProjectVisual({ visualKey, category, title }: ProjectVisualProps
 
   if (key === 'geospatial' || key === 'Engineering & CAD') {
     return (
-      <div className="relative w-full h-full bg-slate-100 text-slate-900 p-6 flex flex-col justify-between overflow-hidden">
-        <div className="flex items-center justify-between text-xs font-mono text-slate-500">
+      <div className="relative w-full h-full bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 p-6 flex flex-col justify-between overflow-hidden">
+        <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
           <span>PAF / NAF GEOSPATIAL STRATA</span>
-          <Compass className="w-4 h-4 text-blue-600" aria-hidden="true" />
+          <Compass className="w-4 h-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
         </div>
         <svg viewBox="0 0 320 140" className="w-full h-36 my-2" aria-hidden="true">
-          <path d="M 20 112 Q 90 36, 165 62 T 300 32 L 300 124 L 20 124 Z" fill="rgba(37,99,235,0.12)" stroke="#2563eb" strokeWidth="1.75" />
-          <path d="M 20 118 Q 110 74, 185 88 T 300 64" fill="none" stroke="#64748b" strokeWidth="1.25" strokeDasharray="3 3" />
-          <circle cx="115" cy="60" r="4" fill="#2563eb" />
-          <circle cx="215" cy="54" r="4" fill="#0f172a" />
+          <path d="M 20 112 Q 90 36, 165 62 T 300 32 L 300 124 L 20 124 Z" fill="rgba(37,99,235,0.16)" stroke="#3b82f6" strokeWidth="1.75" />
+          <path d="M 20 118 Q 110 74, 185 88 T 300 64" fill="none" stroke="#94a3b8" strokeWidth="1.25" strokeDasharray="3 3" />
+          <circle cx="115" cy="60" r="4" fill="#3b82f6" />
+          <circle cx="215" cy="54" r="4" fill="#60a5fa" />
         </svg>
-        <div className="flex items-center justify-between text-xs text-slate-700 border-t border-slate-200 pt-3">
+        <div className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-300 border-t border-slate-200 dark:border-slate-700 pt-3">
           <span className="truncate pr-2">{title}</span>
-          <span className="font-mono text-blue-700 shrink-0 tabular-nums">GEO · 04</span>
+          <span className="font-mono text-blue-700 dark:text-blue-400 shrink-0 tabular-nums">GEO · 04</span>
         </div>
       </div>
     );
@@ -107,48 +107,48 @@ export function ProjectVisual({ visualKey, category, title }: ProjectVisualProps
 
   if (key === 'timesheet') {
     return (
-      <div className="relative w-full h-full bg-slate-100 text-slate-900 p-6 flex flex-col justify-between overflow-hidden">
-        <div className="flex items-center justify-between text-xs font-mono text-slate-500">
+      <div className="relative w-full h-full bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 p-6 flex flex-col justify-between overflow-hidden">
+        <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
           <span>DIGITAL RECORDING WORKFLOW</span>
-          <FileSpreadsheet className="w-4 h-4 text-blue-600" aria-hidden="true" />
+          <FileSpreadsheet className="w-4 h-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
         </div>
         <div className="my-2 grid grid-cols-4 gap-2">
           {[72, 92, 64, 98, 84, 96, 76, 88].map((v, idx) => (
-            <div key={idx} className="bg-white border border-slate-200 rounded-lg p-2.5 flex flex-col justify-between h-14">
+            <div key={idx} className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg p-2.5 flex flex-col justify-between h-14">
               <span className="text-[10px] font-mono text-slate-400 tabular-nums">S0{idx + 1}</span>
-              <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                <div className="bg-blue-600 h-full" style={{ width: `${v}%` }} />
+              <div className="w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
+                <div className="bg-blue-600 dark:bg-blue-500 h-full" style={{ width: `${v}%` }} />
               </div>
             </div>
           ))}
         </div>
-        <div className="flex items-center justify-between text-xs text-slate-700 border-t border-slate-200 pt-3">
+        <div className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-300 border-t border-slate-200 dark:border-slate-700 pt-3">
           <span className="truncate pr-2">{title}</span>
-          <span className="font-mono text-blue-700 shrink-0 tabular-nums">SSRS · 03</span>
+          <span className="font-mono text-blue-700 dark:text-blue-400 shrink-0 tabular-nums">SSRS · 03</span>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="relative w-full h-full bg-slate-100 text-slate-900 p-6 flex flex-col justify-between overflow-hidden">
-      <div className="flex items-center justify-between text-xs font-mono text-slate-500">
+    <div className="relative w-full h-full bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-100 p-6 flex flex-col justify-between overflow-hidden">
+      <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
         <span>ANALYTICS & KPI MODEL</span>
-        <BarChart3 className="w-4 h-4 text-blue-600" aria-hidden="true" />
+        <BarChart3 className="w-4 h-4 text-blue-600 dark:text-blue-400" aria-hidden="true" />
       </div>
       <div className="my-2 flex items-end gap-3 h-32 px-2">
         {[42, 68, 54, 86, 74, 96, 88].map((h, i) => (
           <div key={i} className="flex-1 flex flex-col items-center justify-end h-full">
             <div
-              className={`w-full rounded-t-md ${i === 5 ? 'bg-blue-600' : 'bg-slate-300'}`}
+              className={`w-full rounded-t-md ${i === 5 ? 'bg-blue-600 dark:bg-blue-500' : 'bg-slate-300 dark:bg-slate-700'}`}
               style={{ height: `${h}%` }}
             />
           </div>
         ))}
       </div>
-      <div className="flex items-center justify-between text-xs text-slate-700 border-t border-slate-200 pt-3">
+      <div className="flex items-center justify-between text-xs text-slate-700 dark:text-slate-300 border-t border-slate-200 dark:border-slate-700 pt-3">
         <span className="truncate pr-2">{title}</span>
-        <span className="font-mono text-blue-700 shrink-0 tabular-nums">BI · DATA</span>
+        <span className="font-mono text-blue-700 dark:text-blue-400 shrink-0 tabular-nums">BI · DATA</span>
       </div>
     </div>
   );
