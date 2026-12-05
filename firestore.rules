@@ -1,0 +1,255 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'mfrizkiandi17@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedEmail() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidCategory(cat) {
+      return cat in [
+        'Operations Research',
+        'Data Analytics',
+        'Safety & Automation',
+        'Engineering & CAD',
+        'Achievement',
+        'Visual & Media'
+      ];
+    }
+
+    function isValidSectionType(t) {
+      return t in ['experience', 'certification', 'training', 'achievement'];
+    }
+
+    function isValidPortfolioItem(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'period', 'organization', 'summary', 'description',
+          'impactMetric', 'tools', 'coverImageUrl', 'videoUrl', 'galleryUrls',
+          'featured', 'published', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'category', 'period', 'organization', 'summary', 'description',
+          'impactMetric', 'tools', 'coverImageUrl', 'videoUrl', 'galleryUrls',
+          'featured', 'published', 'sortOrder', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && data.category is string && isValidCategory(data.category)
+        && data.period is string && data.period.size() >= 2 && data.period.size() <= 60
+        && data.organization is string && data.organization.size() <= 140
+        && data.summary is string && data.summary.size() >= 5 && data.summary.size() <= 400
+        && data.description is string && data.description.size() >= 5 && data.description.size() <= 5000
+        && data.impactMetric is string && data.impactMetric.size() <= 100
+        && data.tools is list && data.tools.size() >= 1 && data.tools.size() <= 12
+        && data.tools[0] is string && data.tools[0].size() <= 50
+        && data.coverImageUrl is string && data.coverImageUrl.size() <= 1200
+        && data.videoUrl is string && data.videoUrl.size() <= 1200
+        && data.galleryUrls is list && data.galleryUrls.size() <= 8
+        && (data.galleryUrls.size() == 0 || (data.galleryUrls[0] is string && data.galleryUrls[0].size() <= 1200))
+        && data.featured is bool
+        && data.published is bool
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 9999
+        && data.authorId is string && isValidId(data.authorId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProfileSection(data) {
+      return data.keys().hasAll([
+          'sectionType', 'title', 'subtitle', 'period', 'location',
+          'details', 'mediaUrl', 'published', 'sortOrder',
+          'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sectionType', 'title', 'subtitle', 'period', 'location',
+          'details', 'mediaUrl', 'published', 'sortOrder',
+          'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.sectionType is string && isValidSectionType(data.sectionType)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.subtitle is string && data.subtitle.size() <= 200
+        && data.period is string && data.period.size() >= 2 && data.period.size() <= 80
+        && data.location is string && data.location.size() <= 120
+        && data.details is string && data.details.size() <= 3000
+        && data.mediaUrl is string && data.mediaUrl.size() <= 1200
+        && data.published is bool
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 9999
+        && data.authorId is string && isValidId(data.authorId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteProfile(data) {
+      return data.keys().hasAll([
+          'fullName', 'roleTitle', 'headline', 'summary', 'location',
+          'publicEmail', 'phoneDisplay', 'linkedinUrl', 'avatarUrl',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fullName', 'roleTitle', 'headline', 'summary', 'location',
+          'publicEmail', 'phoneDisplay', 'linkedinUrl', 'avatarUrl',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.roleTitle is string && data.roleTitle.size() >= 2 && data.roleTitle.size() <= 140
+        && data.headline is string && data.headline.size() >= 5 && data.headline.size() <= 220
+        && data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 1500
+        && data.location is string && data.location.size() <= 120
+        && data.publicEmail is string && data.publicEmail.size() <= 140
+        && data.phoneDisplay is string && data.phoneDisplay.size() <= 40
+        && data.linkedinUrl is string && data.linkedinUrl.size() <= 300
+        && data.avatarUrl is string && data.avatarUrl.size() <= 1200
+        && data.updatedBy is string && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['email', 'displayName', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['email', 'displayName', 'grantedBy', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.grantedBy is string && isValidId(data.grantedBy)
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection: portfolioItems ---
+    match /portfolioItems/{itemId} {
+      allow get: if isValidId(itemId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(itemId)
+        && isValidPortfolioItem(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(itemId)
+        && isValidPortfolioItem(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'period', 'organization', 'summary', 'description',
+          'impactMetric', 'tools', 'coverImageUrl', 'videoUrl', 'galleryUrls',
+          'featured', 'published', 'sortOrder', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(itemId) && isAdmin();
+    }
+
+    // --- Collection: profileSections ---
+    match /profileSections/{sectionId} {
+      allow get: if isValidId(sectionId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(sectionId)
+        && isValidProfileSection(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(sectionId)
+        && isValidProfileSection(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'sectionType', 'title', 'subtitle', 'period', 'location',
+          'details', 'mediaUrl', 'published', 'sortOrder', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(sectionId) && isAdmin();
+    }
+
+    // --- Collection: siteProfile ---
+    match /siteProfile/{profileId} {
+      allow get: if isValidId(profileId) && (profileId == 'main' || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn()
+        && isValidId(profileId)
+        && profileId == 'main'
+        && isValidSiteProfile(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+
+      allow update: if isSignedIn()
+        && isValidId(profileId)
+        && profileId == 'main'
+        && isValidSiteProfile(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'roleTitle', 'headline', 'summary', 'location',
+          'publicEmail', 'phoneDisplay', 'linkedinUrl', 'avatarUrl',
+          'updatedBy', 'updatedAt'
+        ]);
+
+      allow delete: if isSignedIn() && isValidId(profileId) && isAdmin();
+    }
+
+    // --- Collection: admins ---
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isVerifiedEmail() && (request.auth.uid == adminId || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+
+      allow create: if isBootstrappedAdmin()
+        && isValidId(adminId)
+        && isValidAdminDoc(incoming())
+        && incoming().grantedBy == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if isBootstrappedAdmin()
+        && isValidId(adminId)
+        && isValidAdminDoc(incoming())
+        && incoming().grantedBy == existing().grantedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName']);
+
+      allow delete: if isBootstrappedAdmin() && isValidId(adminId);
+    }
+  }
+}

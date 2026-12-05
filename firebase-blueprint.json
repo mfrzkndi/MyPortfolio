@@ -1,0 +1,317 @@
+{
+  "entities": {
+    "PortfolioItem": {
+      "title": "PortfolioItem",
+      "description": "A portfolio project, operational research case study, engineering showcase, or media item with optional photo and video attachments.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140,
+          "description": "Project or content title."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Operations Research",
+            "Data Analytics",
+            "Safety & Automation",
+            "Engineering & CAD",
+            "Achievement",
+            "Visual & Media"
+          ],
+          "description": "Portfolio category."
+        },
+        "period": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60,
+          "description": "Timeline or date label (e.g., Nov 2022 – Now)."
+        },
+        "organization": {
+          "type": "string",
+          "maxLength": 140,
+          "description": "Company, district, or institution."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 400,
+          "description": "Short summary shown on portfolio cards."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5000,
+          "description": "Full detailed description shown in the lightbox modal."
+        },
+        "impactMetric": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "Measurable operational impact or outcome."
+        },
+        "tools": {
+          "type": "array",
+          "description": "Bounded list of tools/technologies used (max 12)."
+        },
+        "coverImageUrl": {
+          "type": "string",
+          "maxLength": 1200,
+          "description": "Primary photo URL (Firebase Storage or external HTTPS URL)."
+        },
+        "videoUrl": {
+          "type": "string",
+          "maxLength": 1200,
+          "description": "Primary video URL (YouTube, Vimeo, Google Drive, or MP4/WebM URL)."
+        },
+        "galleryUrls": {
+          "type": "array",
+          "description": "Bounded list of additional photo/video attachment URLs (max 8)."
+        },
+        "featured": {
+          "type": "boolean",
+          "description": "Whether the project is highlighted as a flagship work."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Whether the project is visible to public portfolio visitors."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Display ordering index (0 to 9999)."
+        },
+        "authorId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "UID of the admin who created this item."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "title",
+        "category",
+        "period",
+        "organization",
+        "summary",
+        "description",
+        "impactMetric",
+        "tools",
+        "coverImageUrl",
+        "videoUrl",
+        "galleryUrls",
+        "featured",
+        "published",
+        "sortOrder",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ProfileSection": {
+      "title": "ProfileSection",
+      "description": "Editable CV section entry such as experience, certification, training, or achievement.",
+      "type": "object",
+      "properties": {
+        "sectionType": {
+          "type": "string",
+          "enum": ["experience", "certification", "training", "achievement"],
+          "description": "Type of CV record."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 160,
+          "description": "Role, certification, course, or award title."
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Organization, issuer, or level."
+        },
+        "period": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "description": "Date or period."
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Location or credential number."
+        },
+        "details": {
+          "type": "string",
+          "maxLength": 3000,
+          "description": "Description, outline, or key bullet points separated by newlines."
+        },
+        "mediaUrl": {
+          "type": "string",
+          "maxLength": 1200,
+          "description": "Optional certificate photo or demo video URL."
+        },
+        "published": {
+          "type": "boolean",
+          "description": "Whether visible on the public portfolio."
+        },
+        "sortOrder": {
+          "type": "integer",
+          "description": "Ordering priority (0 to 9999)."
+        },
+        "authorId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128,
+          "description": "UID of the admin author."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "sectionType",
+        "title",
+        "subtitle",
+        "period",
+        "location",
+        "details",
+        "mediaUrl",
+        "published",
+        "sortOrder",
+        "authorId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteProfile": {
+      "title": "SiteProfile",
+      "description": "Public portfolio header, summary bio, and public contact details editable by admin.",
+      "type": "object",
+      "properties": {
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "roleTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 220
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1500
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "publicEmail": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "phoneDisplay": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "linkedinUrl": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "updatedBy": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fullName",
+        "roleTitle",
+        "headline",
+        "summary",
+        "location",
+        "publicEmail",
+        "phoneDisplay",
+        "linkedinUrl",
+        "avatarUrl",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Explicitly authorized administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "grantedBy": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "displayName", "grantedBy", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/portfolioItems/{itemId}": {
+      "schema": { "$ref": "#/entities/PortfolioItem" },
+      "description": "Portfolio works, case studies, and media items."
+    },
+    "/profileSections/{sectionId}": {
+      "schema": { "$ref": "#/entities/ProfileSection" },
+      "description": "Editable CV entries (experience, certifications, training, achievements)."
+    },
+    "/siteProfile/{profileId}": {
+      "schema": { "$ref": "#/entities/SiteProfile" },
+      "description": "Primary portfolio profile document (profileId = 'main')."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin UIDs."
+    }
+  }
+}
