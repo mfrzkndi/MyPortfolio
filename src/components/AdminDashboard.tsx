@@ -56,6 +56,7 @@ import {
   type SiteProfile,
 } from '../types/portfolio';
 import { DEFAULT_SITE_PROFILE } from '../data/defaultPortfolio';
+import { generateAtsCvPdf } from '../utils/atsPdfGenerator';
 import { removeSolidBackgroundToPng } from '../utils/cutout';
 import { MediaPreview } from './MediaPreview';
 
@@ -887,7 +888,24 @@ export function AdminDashboard({
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Admin: <span className="font-mono text-slate-800 dark:text-slate-200">{user.email}</span>
           </p>
-          {preferenceControls}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() =>
+                generateAtsCvPdf({
+                  profile: siteProfile,
+                  items: portfolioList,
+                  sections: sectionList,
+                  lang,
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-600 dark:hover:border-blue-500 hover:text-blue-700 dark:hover:text-blue-400 transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t.nav.downloadCvFull}</span>
+            </button>
+            {preferenceControls}
+          </div>
         </div>
 
         {/* Status Banner */}

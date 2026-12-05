@@ -30,6 +30,7 @@ import {
   type ProfileSection,
   type SiteProfile,
 } from '../types/portfolio';
+import { generateAtsCvPdf } from '../utils/atsPdfGenerator';
 import { isVideoMedia } from '../utils/media';
 import { MediaPreview } from './MediaPreview';
 import { ProjectLightbox } from './ProjectLightbox';
@@ -124,6 +125,15 @@ export function PortfolioView({
 
   const hasAvatar = Boolean(profile.avatarUrl.trim());
 
+  const handleDownloadAtsCv = () => {
+    generateAtsCvPdf({
+      profile,
+      items,
+      sections,
+      lang,
+    });
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
       {/* Top Bar: Strict 3-Zone Contract */}
@@ -186,27 +196,27 @@ export function PortfolioView({
             >
               {t.nav.skills}
             </a>
-            <button
-              type="button"
-              onClick={onNavigateAdmin}
-              className="hover:text-blue-700 dark:hover:text-blue-400 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {t.nav.admin}
-            </button>
           </nav>
 
-          {/* Zone 3: 1 primary action + mobile menu button */}
-          <div className="flex items-center gap-3 shrink-0">
-            <a
-              href={resolvedCvUrl}
-              download="CV_Muhammad_Fahmi_Rizkiandi.pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden sm:inline-flex items-center gap-2 px-4 py-2 bg-slate-900 dark:bg-blue-600 text-white text-xs font-medium rounded-lg hover:bg-blue-700 dark:hover:bg-blue-500 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          {/* Zone 3: Download ATS CV + Admin icon button + mobile menu button */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleDownloadAtsCv}
+              className="hidden sm:inline-flex items-center gap-2 px-4 py-2 bg-slate-900 dark:bg-blue-600 text-white text-xs font-medium rounded-lg hover:bg-blue-700 dark:hover:bg-blue-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t.nav.downloadCv}</span>
-            </a>
+            </button>
+            <button
+              type="button"
+              onClick={onNavigateAdmin}
+              aria-label={t.nav.adminPage}
+              title={t.nav.adminPage}
+              className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-blue-600 dark:hover:border-blue-500 hover:text-blue-700 dark:hover:text-blue-400 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              <Lock className="w-4 h-4" aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
@@ -297,16 +307,17 @@ export function PortfolioView({
               </button>
             </div>
 
-            <a
-              href={resolvedCvUrl}
-              download="CV_Muhammad_Fahmi_Rizkiandi.pdf"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-slate-900 dark:bg-blue-600 text-white text-sm font-medium rounded-lg"
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                handleDownloadAtsCv();
+              }}
+              className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-slate-900 dark:bg-blue-600 text-white text-sm font-medium rounded-lg cursor-pointer"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
               <span>{t.nav.downloadCvFull}</span>
-            </a>
+            </button>
           </div>
         )}
       </header>
@@ -1097,6 +1108,13 @@ export function PortfolioView({
                   <span>{t.controls.darkMode}</span>
                 </>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadAtsCv}
+              className="hover:text-white transition-colors cursor-pointer"
+            >
+              {t.footer.downloadAtsCv}
             </button>
             <a
               href={resolvedCvUrl}

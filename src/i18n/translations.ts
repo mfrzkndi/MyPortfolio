@@ -13,8 +13,9 @@ export const UI_TEXT = {
       skills: 'Keahlian',
       admin: 'Admin',
       adminPage: 'Halaman Admin',
-      downloadCv: 'Unduh CV',
-      downloadCvFull: 'Unduh CV (PDF)',
+      downloadCv: 'Unduh CV ATS',
+      downloadCvFull: 'Unduh CV ATS (PDF)',
+      generatingCv: 'Menyiapkan PDF...',
       openMenu: 'Buka menu',
       closeMenu: 'Tutup menu',
     },
@@ -56,7 +57,8 @@ export const UI_TEXT = {
     },
     footer: {
       storedInCloud: 'Disimpan di Cloud Firestore.',
-      cvDocument: 'Dokumen CV (PDF)',
+      downloadAtsCv: 'Unduh CV ATS (PDF)',
+      cvDocument: 'CV Asli (PDF)',
       adminPanel: 'Panel Admin',
     },
     controls: {
@@ -74,8 +76,9 @@ export const UI_TEXT = {
       skills: 'Skills',
       admin: 'Admin',
       adminPage: 'Admin Console',
-      downloadCv: 'Download CV',
-      downloadCvFull: 'Download CV (PDF)',
+      downloadCv: 'Download ATS CV',
+      downloadCvFull: 'Download ATS CV (PDF)',
+      generatingCv: 'Preparing PDF...',
       openMenu: 'Open menu',
       closeMenu: 'Close menu',
     },
@@ -117,7 +120,8 @@ export const UI_TEXT = {
     },
     footer: {
       storedInCloud: 'Powered by Cloud Firestore.',
-      cvDocument: 'Resume Document (PDF)',
+      downloadAtsCv: 'Download ATS CV (PDF)',
+      cvDocument: 'Original Resume (PDF)',
       adminPanel: 'Admin Panel',
     },
     controls: {
