@@ -19,7 +19,6 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import { CV_PDF_PATH } from '../data/defaultPortfolio';
 import {
   UI_TEXT,
   type Language,
@@ -123,7 +122,6 @@ export function PortfolioView({
     return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
   }, [profile.fullName]);
 
-  const resolvedCvUrl = profile.cvUrl?.trim() || CV_PDF_PATH;
   const linkedinLabel = useMemo(() => {
     const cleaned = profile.linkedinUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
     return cleaned || 'LinkedIn';
@@ -1337,21 +1335,6 @@ export function PortfolioView({
                 </>
               )}
             </button>
-            <button
-              type="button"
-              onClick={handleDownloadAtsCv}
-              className="hover:text-lime-400 transition-colors cursor-pointer"
-            >
-              {t.footer.downloadAtsCv}
-            </button>
-            <a
-              href={resolvedCvUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hover:text-white transition-colors"
-            >
-              {t.footer.cvDocument}
-            </a>
             <button
               type="button"
               onClick={onNavigateAdmin}
