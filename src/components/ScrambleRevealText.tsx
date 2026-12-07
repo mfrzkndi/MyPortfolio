@@ -6,7 +6,6 @@ import {
 } from 'motion/react';
 import type { ThemeMode } from '../i18n/translations';
 
-const SCRAMBLE_GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%{}[]*/+';
 const NARROW_GLYPHS = 'il1!|[];:';
 const WIDE_GLYPHS = 'MW@#%&';
 const STANDARD_GLYPHS = 'ABCDEFGHJKNPQRSTUVXYZ23456789#%{}[]*+';
@@ -15,6 +14,18 @@ function hashIndex(seed: number, salt: number): number {
   let x = (seed + 1) * 374761393 + (salt + 1) * 668265263;
   x = (x ^ (x >> 13)) * 1274126177;
   return Math.abs(x ^ (x >> 16));
+}
+
+function getBottomProximityBoost(el: HTMLElement | null): number {
+  if (!el || typeof window === 'undefined') return 0;
+  const doc = document.documentElement;
+  const scrollable = Math.max(0, doc.scrollHeight - window.innerHeight);
+  if (scrollable <= 0) return 1;
+  const remaining = Math.max(0, scrollable - window.scrollY);
+  if (remaining > 200) return 0;
+  const rect = el.getBoundingClientRect();
+  if (rect.top >= window.innerHeight - 12) return 0;
+  return Math.max(0, Math.min(1, 1 - remaining / 200));
 }
 
 function getScrambledChar(
@@ -70,7 +81,7 @@ export function ScrambleRevealText({
   resolvedClassName = '',
   scrambledClassName = 'text-slate-400/65 dark:text-slate-500/70',
   startOffset = 'start 95%',
-  endOffset = 'center 62%',
+  endOffset = 'start 72%',
 }: ScrambleRevealTextProps) {
   const prefersReducedMotion = useReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -83,10 +94,10 @@ export function ScrambleRevealText({
 
   const { scrollYProgress } = useScroll({
     target: containerRef,
-    offset: [startOffset as 'start 95%', endOffset as 'center 62%'],
+    offset: [startOffset as 'start 95%', endOffset as 'start 72%'],
   });
 
-  // Sync initial scroll progress in case the element is already in/above viewport on mount
+  // Sync initial scroll progress & guarantee clean 100% completion near page bottom
   useEffect(() => {
     if (prefersReducedMotion) {
       setProgress(1);
@@ -95,11 +106,13 @@ export function ScrambleRevealText({
 
     if (mode === 'mount') {
       let frameId = 0;
-      const start = performance.now();
+      const delay = 140;
+      const start = performance.now() + delay;
       const tick = (now: number) => {
-        const t = Math.min(1, (now - start) / durationMs);
-        // Smooth easeOutCubic
-        const eased = 1 - Math.pow(1 - t, 3);
+        const elapsed = Math.max(0, now - start);
+        const t = Math.min(1, elapsed / durationMs);
+        // Gentle steady curve so characters resolve noticeably across full duration
+        const eased = 1 - Math.pow(1 - t, 1.45);
         setProgress(eased);
         if (t < 1) {
           frameId = requestAnimationFrame(tick);
@@ -109,30 +122,42 @@ export function ScrambleRevealText({
       return () => cancelAnimationFrame(frameId);
     }
 
-    const syncViewport = () => {
+    const syncInitial = () => {
       const el = containerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const vh = window.innerHeight || 800;
       const startY = vh * 0.95;
-      const endY = vh * 0.62;
-      const center = rect.top + rect.height * 0.5;
-      if (center <= endY || rect.top <= endY) {
-        setProgress(1);
-      } else if (rect.top >= startY) {
-        setProgress(0);
-      } else {
-        const raw = (startY - rect.top) / Math.max(1, startY - endY);
-        setProgress(Math.max(0, Math.min(1, raw)));
+      const endY = vh * 0.72;
+      let raw = 0;
+      if (rect.top <= endY) {
+        raw = 1;
+      } else if (rect.top < startY) {
+        raw = (startY - rect.top) / Math.max(1, startY - endY);
       }
+      const boost = getBottomProximityBoost(el);
+      setProgress(Math.max(0, Math.min(1, Math.max(raw, boost))));
     };
 
-    syncViewport();
-  }, [durationMs, mode, prefersReducedMotion, text]);
+    const syncOnScroll = () => {
+      const latest = scrollYProgress.get();
+      const boost = getBottomProximityBoost(containerRef.current);
+      setProgress(Math.max(0, Math.min(1, Math.max(latest, boost))));
+    };
+
+    syncInitial();
+    window.addEventListener('scroll', syncOnScroll, { passive: true });
+    window.addEventListener('resize', syncOnScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', syncOnScroll);
+      window.removeEventListener('resize', syncOnScroll);
+    };
+  }, [durationMs, mode, prefersReducedMotion, scrollYProgress, text]);
 
   useMotionValueEvent(scrollYProgress, 'change', (latest) => {
     if (prefersReducedMotion || mode !== 'scroll') return;
-    setProgress(Math.max(0, Math.min(1, latest)));
+    const boost = getBottomProximityBoost(containerRef.current);
+    setProgress(Math.max(0, Math.min(1, Math.max(latest, boost))));
   });
 
   // Optional crisp frontier stipple particle shimmer
@@ -157,8 +182,8 @@ export function ScrambleRevealText({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
 
-    // Particles appear actively during decoding (0.04 .. 0.96)
-    if (progress <= 0.03 || progress >= 0.98) return;
+    // Particles appear actively during decoding (0.04 .. 0.95)
+    if (progress <= 0.03 || progress >= 0.96) return;
 
     const useLightParticles =
       particleTone === 'light' || document.documentElement.classList.contains('dark');
@@ -193,7 +218,7 @@ export function ScrambleRevealText({
 
   const tokens = useMemo(() => text.split(/(\s+)/), [text]);
   const totalChars = text.length;
-  const resolvedCount = prefersReducedMotion || progress >= 0.97
+  const resolvedCount = prefersReducedMotion || progress >= 0.95
     ? totalChars
     : Math.floor(progress * totalChars);
   const scrambleStep = Math.floor(progress * 44);
@@ -290,10 +315,11 @@ export function ParticleMorphStatement({
   const dimsRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
 
   const [progress, setProgress] = useState<number>(() => (prefersReducedMotion ? 1 : 0));
+  const [layoutTick, setLayoutTick] = useState(0);
 
   const { scrollYProgress } = useScroll({
     target: sectionRef,
-    offset: ['start 92%', 'center 48%'],
+    offset: ['start 94%', 'center 60%'],
   });
 
   useEffect(() => {
@@ -301,24 +327,38 @@ export function ParticleMorphStatement({
       setProgress(1);
       return;
     }
-    const el = sectionRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const vh = window.innerHeight || 800;
-    const startY = vh * 0.92;
-    const endY = vh * 0.48;
-    const center = rect.top + rect.height * 0.5;
-    if (center <= endY || rect.top <= endY) {
-      setProgress(1);
-    } else if (rect.top < startY) {
-      const raw = (startY - rect.top) / Math.max(1, startY - endY);
-      setProgress(Math.max(0, Math.min(1, raw)));
-    }
+
+    const syncSection = () => {
+      const el = sectionRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const vh = window.innerHeight || 800;
+      const startY = vh * 0.94;
+      const endY = vh * 0.6;
+      const center = rect.top + rect.height * 0.5;
+      let raw = 0;
+      if (center <= endY || rect.top <= endY) {
+        raw = 1;
+      } else if (rect.top < startY) {
+        raw = (startY - rect.top) / Math.max(1, startY - endY);
+      }
+      const boost = getBottomProximityBoost(el);
+      setProgress(Math.max(0, Math.min(1, Math.max(raw, boost))));
+    };
+
+    syncSection();
+    window.addEventListener('scroll', syncSection, { passive: true });
+    window.addEventListener('resize', syncSection, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', syncSection);
+      window.removeEventListener('resize', syncSection);
+    };
   }, [prefersReducedMotion, text]);
 
   useMotionValueEvent(scrollYProgress, 'change', (latest) => {
     if (prefersReducedMotion) return;
-    setProgress(Math.max(0, Math.min(1, latest)));
+    const boost = getBottomProximityBoost(sectionRef.current);
+    setProgress(Math.max(0, Math.min(1, Math.max(latest, boost))));
   });
 
   // Sample glyph silhouette coordinates whenever text/viewport changes
@@ -358,7 +398,7 @@ export function ParticleMorphStatement({
       octx.fillText(text, width / 2, height / 2);
 
       const imageData = octx.getImageData(0, 0, width, height).data;
-      const step = width >= 768 ? 4 : 3;
+      const step = 2;
       const nextParticles: MorphParticle[] = [];
 
       // Estimate text horizontal bounds for clean left-to-right charRatio
@@ -368,12 +408,12 @@ export function ParticleMorphStatement({
       for (let y = 0; y < height; y += step) {
         for (let x = 0; x < width; x += step) {
           const alpha = imageData[(y * width + x) * 4 + 3];
-          if (alpha > 110) {
+          if (alpha > 105) {
             const idx = nextParticles.length;
             const hA = hashIndex(idx, 11);
             const hB = hashIndex(idx, 37);
             const angle = ((hA % 360) * Math.PI) / 180;
-            const radius = 14 + (hB % 56);
+            const radius = 16 + (hB % 62);
             const sx = x + Math.cos(angle) * radius;
             const sy = y + Math.sin(angle) * radius * 0.85;
             const charRatio = Math.max(0, Math.min(1, (x - startX) / Math.max(1, textWidth)));
@@ -383,7 +423,7 @@ export function ParticleMorphStatement({
               ty: y,
               sx,
               sy,
-              size: hA % 4 === 0 ? 2 : 1.35,
+              size: hA % 4 === 0 ? 2.1 : 1.5,
               charRatio,
               accent: hB % 11 === 0,
             });
@@ -392,6 +432,7 @@ export function ParticleMorphStatement({
       }
 
       particlesRef.current = nextParticles;
+      setLayoutTick((t) => t + 1);
     };
 
     buildParticles();
@@ -424,12 +465,8 @@ export function ParticleMorphStatement({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // Fade canvas particles cleanly once solid vector text locks in (>0.96)
-    if (progress >= 0.98) return;
-    const fadeOut = progress > 0.88 ? Math.max(0, (0.98 - progress) / 0.1) : 1;
-
     const isDark = theme === 'dark';
-    const sweep = progress * 1.18; // slightly leads text lock
+    const sweep = progress * 1.18; // slightly leads particle lock
 
     const pts = particlesRef.current;
     for (let i = 0; i < pts.length; i++) {
@@ -443,13 +480,13 @@ export function ParticleMorphStatement({
       const cx = p.sx + (p.tx - p.sx) * eased;
       const cy = p.sy + (p.ty - p.sy) * eased;
 
-      // Active frontier particles shine brightest; already-settled ones blend into solid glyph
-      const baseAlpha = (0.24 + eased * 0.72) * fadeOut;
+      // Particles stay crisp and high-contrast permanently once settled
+      const baseAlpha = 0.28 + eased * 0.7;
 
       if (p.accent && localP > 0.15 && localP < 0.92) {
         ctx.fillStyle = isDark
-          ? `rgba(163, 230, 53, ${Math.min(1, baseAlpha * 1.1).toFixed(2)})`
-          : `rgba(37, 99, 235, ${Math.min(1, baseAlpha * 1.1).toFixed(2)})`;
+          ? `rgba(163, 230, 53, ${Math.min(1, baseAlpha * 1.05).toFixed(2)})`
+          : `rgba(37, 99, 235, ${Math.min(1, baseAlpha * 1.05).toFixed(2)})`;
       } else {
         ctx.fillStyle = isDark
           ? `rgba(255, 255, 255, ${baseAlpha.toFixed(2)})`
@@ -458,14 +495,9 @@ export function ParticleMorphStatement({
 
       ctx.fillRect(cx, cy, p.size, p.size);
     }
-  }, [prefersReducedMotion, progress, text, theme]);
+  }, [layoutTick, prefersReducedMotion, progress, text, theme]);
 
-  // Scrambled cipher text layered behind/with particle assembly
-  const len = text.length;
-  const resolvedCount = prefersReducedMotion || progress >= 0.94
-    ? len
-    : Math.floor(progress * len);
-  const scrambleStep = Math.floor(progress * 48);
+  const finalTextOpacity = prefersReducedMotion ? 1 : 0;
 
   return (
     <section
@@ -486,42 +518,17 @@ export function ParticleMorphStatement({
           </p>
         )}
 
-        {/* Synchronized Particle Canvas + Cipher Reveal Typography Stage */}
+        {/* Pure Particle Morph Stage -> Smooth Reveal of Final Assembled Text */}
         <div
           ref={stageRef}
           className="relative w-full min-h-[88px] sm:min-h-[136px] md:min-h-[168px] flex items-center justify-center select-none"
         >
-          {/* DOM Scramble Layer: Unresolved chars dim grey; resolved chars crisp high-contrast */}
           <p
             aria-hidden="true"
-            className="font-display font-extrabold tracking-tight text-center leading-none whitespace-nowrap text-[clamp(1.85rem,7.2vw,5.4rem)]"
-            style={{
-              opacity: prefersReducedMotion || progress >= 0.92 ? 1 : 0.92,
-            }}
+            className="font-display font-extrabold tracking-tight text-center leading-none whitespace-nowrap text-[clamp(1.85rem,7.2vw,5.4rem)] text-slate-900 dark:text-white"
+            style={{ opacity: finalTextOpacity }}
           >
-            {Array.from(text).map((ch, idx) => {
-              const isSpace = /\s/.test(ch);
-              if (isSpace) {
-                return <span key={idx}>&nbsp;</span>;
-              }
-              const isResolved = idx < resolvedCount;
-              const charOut = isResolved
-                ? ch
-                : getScrambledChar(ch, idx, scrambleStep, SCRAMBLE_GLYPHS);
-
-              return (
-                <span
-                  key={idx}
-                  className={
-                    isResolved
-                      ? 'text-slate-900 dark:text-white transition-colors duration-100'
-                      : 'text-slate-400/35 dark:text-slate-600/55'
-                  }
-                >
-                  {charOut}
-                </span>
-              );
-            })}
+            {text}
           </p>
 
           {/* Stipple Particle Morph Overlay */}
@@ -569,6 +576,7 @@ export function HeroMorphHeadline({
   const pad = 16;
 
   const [progress, setProgress] = useState<number>(() => (prefersReducedMotion ? 1 : 0));
+  const [layoutTick, setLayoutTick] = useState(0);
 
   // Immediate mount animation (replays cleanly if language/headline text changes)
   useEffect(() => {
@@ -579,11 +587,13 @@ export function HeroMorphHeadline({
 
     setProgress(0);
     let frameId = 0;
-    const start = performance.now();
+    const delay = 160;
+    const start = performance.now() + delay;
 
     const tick = (now: number) => {
-      const t = Math.min(1, (now - start) / durationMs);
-      const eased = 1 - Math.pow(1 - t, 3);
+      const elapsed = Math.max(0, now - start);
+      const t = Math.min(1, elapsed / durationMs);
+      const eased = 1 - Math.pow(1 - t, 1.45);
       setProgress(eased);
       if (t < 1) {
         frameId = requestAnimationFrame(tick);
@@ -618,6 +628,14 @@ export function HeroMorphHeadline({
       const computed = window.getComputedStyle(heading);
       octx.clearRect(0, 0, cw, ch);
       octx.font = `${computed.fontWeight} ${computed.fontSize} ${computed.fontFamily}`;
+      const ctxWithSpacing = octx as CanvasRenderingContext2D & { letterSpacing?: string };
+      if (
+        'letterSpacing' in ctxWithSpacing &&
+        computed.letterSpacing &&
+        computed.letterSpacing !== 'normal'
+      ) {
+        ctxWithSpacing.letterSpacing = computed.letterSpacing;
+      }
       octx.textAlign = 'left';
       octx.textBaseline = 'middle';
       octx.fillStyle = '#ffffff';
@@ -630,22 +648,27 @@ export function HeroMorphHeadline({
         const wRect = span.getBoundingClientRect();
         const wx = wRect.left - hRect.left + pad;
         const wy = wRect.top - hRect.top + pad + wRect.height * 0.52;
-        octx.fillText(wordText, wx, wy);
+        const measured = octx.measureText(wordText).width;
+        if (measured > wRect.width && wRect.width > 0) {
+          octx.fillText(wordText, wx, wy, wRect.width);
+        } else {
+          octx.fillText(wordText, wx, wy);
+        }
       });
 
       const imageData = octx.getImageData(0, 0, cw, ch).data;
-      const step = width >= 640 ? 3 : 3;
+      const step = 2;
       const nextParticles: MorphParticle[] = [];
 
       for (let y = 0; y < ch; y += step) {
         for (let x = 0; x < cw; x += step) {
           const alpha = imageData[(y * cw + x) * 4 + 3];
-          if (alpha > 105) {
+          if (alpha > 100) {
             const idx = nextParticles.length;
             const hA = hashIndex(idx, 19);
             const hB = hashIndex(idx, 53);
             const angle = ((hA % 360) * Math.PI) / 180;
-            const radius = 12 + (hB % 44);
+            const radius = 14 + (hB % 48);
             const sx = x + Math.cos(angle) * radius;
             const sy = y + Math.sin(angle) * radius * 0.85;
             const xNorm = Math.max(0, Math.min(1, (x - pad) / Math.max(1, width)));
@@ -657,7 +680,7 @@ export function HeroMorphHeadline({
               ty: y,
               sx,
               sy,
-              size: hA % 4 === 0 ? 2 : 1.4,
+              size: hA % 4 === 0 ? 2 : 1.5,
               charRatio,
               accent: hB % 9 === 0,
             });
@@ -666,6 +689,7 @@ export function HeroMorphHeadline({
       }
 
       particlesRef.current = nextParticles;
+      setLayoutTick((t) => t + 1);
     };
 
     buildParticles();
@@ -697,9 +721,6 @@ export function HeroMorphHeadline({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    if (progress >= 0.98) return;
-    const fadeOut = progress > 0.86 ? Math.max(0, (0.98 - progress) / 0.12) : 1;
-
     const isDark = theme === 'dark';
     const sweep = progress * 1.24;
     const pts = particlesRef.current;
@@ -712,12 +733,12 @@ export function HeroMorphHeadline({
 
       const cx = p.sx + (p.tx - p.sx) * eased;
       const cy = p.sy + (p.ty - p.sy) * eased;
-      const baseAlpha = (0.28 + eased * 0.68) * fadeOut;
+      const baseAlpha = 0.28 + eased * 0.7;
 
       if (p.accent && localP > 0.12 && localP < 0.92) {
         ctx.fillStyle = isDark
-          ? `rgba(163, 230, 53, ${Math.min(1, baseAlpha * 1.15).toFixed(2)})`
-          : `rgba(37, 99, 235, ${Math.min(1, baseAlpha * 1.15).toFixed(2)})`;
+          ? `rgba(163, 230, 53, ${Math.min(1, baseAlpha * 1.05).toFixed(2)})`
+          : `rgba(37, 99, 235, ${Math.min(1, baseAlpha * 1.05).toFixed(2)})`;
       } else {
         ctx.fillStyle = isDark
           ? `rgba(255, 255, 255, ${baseAlpha.toFixed(2)})`
@@ -726,51 +747,29 @@ export function HeroMorphHeadline({
 
       ctx.fillRect(cx, cy, p.size, p.size);
     }
-  }, [prefersReducedMotion, progress, text, theme]);
+  }, [layoutTick, prefersReducedMotion, progress, text, theme]);
 
   const tokens = useMemo(() => text.split(/(\s+)/), [text]);
-  const totalChars = text.length;
-  const resolvedCount =
-    prefersReducedMotion || progress >= 0.95 ? totalChars : Math.floor(progress * totalChars);
-  const scrambleStep = Math.floor(progress * 44);
-  let runningIndex = 0;
+  const finalOpacity = prefersReducedMotion ? 1 : 0;
 
   return (
     <h1 ref={headingRef} aria-label={text} className={`relative ${className}`}>
-      <span aria-hidden="true">
+      <span
+        aria-hidden="true"
+        className="text-slate-900 dark:text-white"
+        style={{ opacity: finalOpacity }}
+      >
         {tokens.map((token, tIdx) => {
-          const isWhitespace = /^\s+$/.test(token);
-          if (isWhitespace) {
-            runningIndex += token.length;
+          if (/^\s+$/.test(token)) {
             return <span key={`ws-${tIdx}`}>{token}</span>;
           }
-
           return (
             <span
               key={`hw-${tIdx}`}
               data-word={token}
               className="inline-block whitespace-nowrap"
             >
-              {Array.from(token).map((ch, cIdx) => {
-                const globalIdx = runningIndex++;
-                const isResolved = globalIdx < resolvedCount;
-                const charOut = isResolved
-                  ? ch
-                  : getScrambledChar(ch, globalIdx, scrambleStep, STANDARD_GLYPHS);
-
-                return (
-                  <span
-                    key={`${tIdx}-${cIdx}`}
-                    className={
-                      isResolved
-                        ? 'text-slate-900 dark:text-white transition-colors duration-75'
-                        : 'text-slate-400/35 dark:text-slate-600/55'
-                    }
-                  >
-                    {charOut}
-                  </span>
-                );
-              })}
+              {token}
             </span>
           );
         })}

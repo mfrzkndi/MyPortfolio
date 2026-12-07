@@ -418,7 +418,7 @@ export function PortfolioView({
                 <ScrambleRevealText
                   as="p"
                   mode="mount"
-                  durationMs={1150}
+                  durationMs={2100}
                   enableParticles
                   text={`[00] · ${profile.roleTitle} · ${profile.heroOrgLabel || profile.location}`}
                   className="text-xs font-mono font-medium text-blue-700 dark:text-lime-400 tracking-normal"
@@ -426,13 +426,13 @@ export function PortfolioView({
                 <HeroMorphHeadline
                   text={profile.headline}
                   theme={theme}
-                  durationMs={1500}
+                  durationMs={2800}
                   className="font-display text-[clamp(2.25rem,4.1vw,3.6rem)] font-bold text-slate-900 dark:text-white leading-[1.05] tracking-tight text-balance"
                 />
                 <ScrambleRevealText
                   as="p"
                   mode="mount"
-                  durationMs={1050}
+                  durationMs={2200}
                   text={profile.summary}
                   scrambledClassName="text-slate-400/50 dark:text-slate-600/65"
                   className="text-[15px] sm:text-base leading-relaxed text-slate-600 dark:text-slate-300 max-w-2xl"
