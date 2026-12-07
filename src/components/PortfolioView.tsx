@@ -149,7 +149,7 @@ export function PortfolioView({
   };
 
   return (
-    <div className="relative min-h-screen bg-[#f4f6fb] dark:bg-[#050811] text-slate-900 dark:text-slate-100 transition-colors duration-200">
+    <div className="relative min-h-screen overflow-x-clip bg-[#f4f6fb] dark:bg-[#050811] text-slate-900 dark:text-slate-100 transition-colors duration-200">
       <DataverseBackdrop />
 
       {/* Top Bar: Strict 3-Zone Contract + Scroll Progress Hairline */}
@@ -457,15 +457,6 @@ export function PortfolioView({
                   className="px-6 py-3 bg-white/85 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-sm font-medium rounded-lg hover:border-blue-600 dark:hover:border-lime-400 transition-colors whitespace-nowrap shrink-0"
                 >
                   {t.hero.contactMe}
-                </a>
-                <a
-                  href={resolvedCvUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-lime-400 transition-colors ml-auto sm:ml-2 whitespace-nowrap shrink-0"
-                >
-                  <span>{t.hero.viewOriginalCv}</span>
-                  <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                 </a>
               </div>
             </motion.div>

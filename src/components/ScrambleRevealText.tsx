@@ -6,9 +6,13 @@ import {
 } from 'motion/react';
 import type { ThemeMode } from '../i18n/translations';
 
-const NARROW_GLYPHS = 'il1!|[];:';
-const WIDE_GLYPHS = 'MW@#%&';
-const STANDARD_GLYPHS = 'ABCDEFGHJKNPQRSTUVXYZ23456789#%{}[]*+';
+const NARROW_UPPER_GLYPHS = 'I1|![]';
+const WIDE_UPPER_GLYPHS = 'MW@#%&';
+const STANDARD_UPPER_GLYPHS = 'ABCDEFGHJKNPQRSTUVXYZ23456789#%{}[]';
+
+const NARROW_LOWER_GLYPHS = 'iljtfr';
+const WIDE_LOWER_GLYPHS = 'mw';
+const STANDARD_LOWER_GLYPHS = 'cegnosuvxz';
 
 function hashIndex(seed: number, salt: number): number {
   let x = (seed + 1) * 374761393 + (salt + 1) * 668265263;
@@ -32,23 +36,31 @@ function getScrambledChar(
   original: string,
   index: number,
   step: number,
-  glyphSet: string,
 ): string {
   if (/\s/.test(original)) return original;
-  // Preserve short structural punctuation so kickers like "[01] ·" keep clean anchors
-  if (original === '[' || original === ']' || original === '·' || original === ':') {
+  // Preserve structural punctuation & separators cleanly
+  if ('[]·:.,;-()&/'.includes(original)) {
     return original;
   }
   const h = hashIndex(index, step);
-  if (glyphSet === STANDARD_GLYPHS) {
-    if ('iljtfr1|!.,;:\'"'.includes(original)) {
-      return NARROW_GLYPHS[h % NARROW_GLYPHS.length];
+
+  if (original >= 'a' && original <= 'z') {
+    if (NARROW_LOWER_GLYPHS.includes(original)) {
+      return NARROW_LOWER_GLYPHS[h % NARROW_LOWER_GLYPHS.length];
     }
-    if ('MWmw@%&'.includes(original)) {
-      return WIDE_GLYPHS[h % WIDE_GLYPHS.length];
+    if (WIDE_LOWER_GLYPHS.includes(original)) {
+      return WIDE_LOWER_GLYPHS[h % WIDE_LOWER_GLYPHS.length];
     }
+    return STANDARD_LOWER_GLYPHS[h % STANDARD_LOWER_GLYPHS.length];
   }
-  return glyphSet[h % glyphSet.length];
+
+  if ('I1|!'.includes(original)) {
+    return NARROW_UPPER_GLYPHS[h % NARROW_UPPER_GLYPHS.length];
+  }
+  if ('MW@%&'.includes(original)) {
+    return WIDE_UPPER_GLYPHS[h % WIDE_UPPER_GLYPHS.length];
+  }
+  return STANDARD_UPPER_GLYPHS[h % STANDARD_UPPER_GLYPHS.length];
 }
 
 export interface ScrambleRevealTextProps {
@@ -168,40 +180,50 @@ export function ScrambleRevealText({
     if (!canvas || !container) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const padX = 28;
+    const padY = 18;
     const width = container.offsetWidth;
     const height = container.offsetHeight;
     if (width <= 0 || height <= 0) return;
 
-    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+    const cw = width + padX * 2;
+    const ch = height + padY * 2;
+
+    if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+      canvas.width = Math.round(cw * dpr);
+      canvas.height = Math.round(ch * dpr);
     }
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
+    ctx.clearRect(0, 0, cw, ch);
 
-    // Particles appear actively during decoding (0.04 .. 0.95)
+    // Particles appear actively during decoding (0.03 .. 0.95)
     if (progress <= 0.03 || progress >= 0.96) return;
 
     const useLightParticles =
       particleTone === 'light' || document.documentElement.classList.contains('dark');
-    const frontierX = progress * width;
-    const spreadX = Math.max(44, width * 0.22);
-    const count = 44;
+    const frontierX = padX + progress * width;
+    const spreadX = Math.max(84, width * 0.38);
+    const count = 68;
 
     for (let i = 0; i < count; i++) {
       const h1 = hashIndex(i, Math.floor(progress * 48));
       const h2 = hashIndex(i + 97, Math.floor(progress * 24));
       const offsetRatio = ((h1 % 1000) / 1000 - 0.5) * 2;
       const px = frontierX + offsetRatio * spreadX;
-      if (px < 0 || px > width) continue;
+      if (px < 0 || px > cw) continue;
 
-      const py = ((h2 % 1000) / 1000) * height;
+      const pyNorm = (h2 % 1000) / 1000;
+      const py = pyNorm * ch;
+      const verticalFade = Math.sin(pyNorm * Math.PI);
       const distNorm = Math.abs(px - frontierX) / spreadX;
-      const alpha = Math.max(0.08, (1 - distNorm) * (1 - Math.abs(progress - 0.5) * 0.65));
-      const size = h1 % 3 === 0 ? 2 : 1.3;
+      const alpha = Math.max(
+        0.02,
+        (1 - distNorm) * verticalFade * (1 - Math.abs(progress - 0.5) * 0.65),
+      );
+      const size = h1 % 3 === 0 ? 2 : 1.4;
 
       if (i % 5 === 0) {
         ctx.fillStyle = useLightParticles
@@ -224,7 +246,7 @@ export function ScrambleRevealText({
   const scrambleStep = Math.floor(progress * 44);
 
   const Tag = as;
-  const displayClass = as === 'span' ? 'inline-block' : 'block w-fit';
+  const displayClass = as === 'span' ? 'inline-block' : 'block w-full';
   let runningIndex = 0;
 
   return (
@@ -233,7 +255,26 @@ export function ScrambleRevealText({
       aria-label={text}
       className={`relative ${displayClass} ${className}`}
     >
-      <span aria-hidden="true" className="relative z-10">
+      {/* Invisible real-text base locks exact final line wraps & height so surrounding layout never jumps */}
+      <span
+        aria-hidden="true"
+        className={`invisible select-none block ${as === 'span' ? 'whitespace-nowrap' : ''}`}
+      >
+        {tokens.map((token, tIdx) =>
+          /^\s+$/.test(token) ? (
+            <span key={`ivs-${tIdx}`}>{token}</span>
+          ) : (
+            <span key={`ivw-${tIdx}`} className="inline-block whitespace-nowrap">
+              {token}
+            </span>
+          ),
+        )}
+      </span>
+
+      <span
+        aria-hidden="true"
+        className={`absolute inset-0 z-10 ${as === 'span' ? 'whitespace-nowrap' : ''}`}
+      >
         {tokens.map((token, tIdx) => {
           const isWhitespace = /^\s+$/.test(token);
           if (isWhitespace) {
@@ -248,7 +289,7 @@ export function ScrambleRevealText({
                 const isResolved = globalIdx < resolvedCount;
                 const displayChar = isResolved
                   ? ch
-                  : getScrambledChar(ch, globalIdx, scrambleStep, STANDARD_GLYPHS);
+                  : getScrambledChar(ch, globalIdx, scrambleStep);
 
                 return (
                   <span
@@ -272,7 +313,8 @@ export function ScrambleRevealText({
         <canvas
           ref={canvasRef}
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 w-full h-full z-20"
+          className="pointer-events-none absolute -inset-x-7 -inset-y-4.5 z-20"
+          style={{ width: 'calc(100% + 3.5rem)', height: 'calc(100% + 2.25rem)' }}
         />
       )}
     </Tag>
@@ -367,16 +409,21 @@ export function ParticleMorphStatement({
     const stage = stageRef.current;
     if (!stage) return;
 
+    const padX = 112;
+    const padY = 88;
+
     const buildParticles = () => {
       const width = stage.offsetWidth;
       const height = stage.offsetHeight;
       if (width <= 0 || height <= 0) return;
 
-      dimsRef.current = { w: width, h: height };
+      const cw = width + padX * 2;
+      const ch = height + padY * 2;
+      dimsRef.current = { w: cw, h: ch };
 
       const offscreen = document.createElement('canvas');
-      offscreen.width = width;
-      offscreen.height = height;
+      offscreen.width = cw;
+      offscreen.height = ch;
       const octx = offscreen.getContext('2d');
       if (!octx) return;
 
@@ -390,32 +437,33 @@ export function ParticleMorphStatement({
         fontSize = fontSize * (maxTextWidth / measured);
       }
 
-      octx.clearRect(0, 0, width, height);
+      octx.clearRect(0, 0, cw, ch);
       octx.font = `800 ${fontSize}px "Bricolage Grotesque", system-ui, sans-serif`;
       octx.textAlign = 'center';
       octx.textBaseline = 'middle';
       octx.fillStyle = '#ffffff';
-      octx.fillText(text, width / 2, height / 2);
+      octx.fillText(text, cw / 2, ch / 2);
 
-      const imageData = octx.getImageData(0, 0, width, height).data;
+      const imageData = octx.getImageData(0, 0, cw, ch).data;
       const step = 2;
       const nextParticles: MorphParticle[] = [];
 
       // Estimate text horizontal bounds for clean left-to-right charRatio
       const textWidth = Math.min(maxTextWidth, octx.measureText(text).width || width * 0.8);
-      const startX = (width - textWidth) / 2;
+      const startX = (cw - textWidth) / 2;
 
-      for (let y = 0; y < height; y += step) {
-        for (let x = 0; x < width; x += step) {
-          const alpha = imageData[(y * width + x) * 4 + 3];
+      for (let y = 0; y < ch; y += step) {
+        for (let x = 0; x < cw; x += step) {
+          const alpha = imageData[(y * cw + x) * 4 + 3];
           if (alpha > 105) {
             const idx = nextParticles.length;
             const hA = hashIndex(idx, 11);
             const hB = hashIndex(idx, 37);
             const angle = ((hA % 360) * Math.PI) / 180;
-            const radius = 16 + (hB % 62);
-            const sx = x + Math.cos(angle) * radius;
-            const sy = y + Math.sin(angle) * radius * 0.85;
+            const u = (hB % 1000) / 1000;
+            const radius = 16 + u * u * 124;
+            const sx = x + Math.cos(angle) * radius * 1.25;
+            const sy = y + Math.sin(angle) * radius * 0.9;
             const charRatio = Math.max(0, Math.min(1, (x - startX) / Math.max(1, textWidth)));
 
             nextParticles.push({
@@ -479,9 +527,14 @@ export function ParticleMorphStatement({
 
       const cx = p.sx + (p.tx - p.sx) * eased;
       const cy = p.sy + (p.ty - p.sy) * eased;
+      if (cx <= 0 || cx >= w || cy <= 0 || cy >= h) continue;
+
+      const edgeX = Math.min(cx, w - cx) / 36;
+      const edgeY = Math.min(cy, h - cy) / 36;
+      const edgeFade = Math.max(0, Math.min(1, Math.min(edgeX, edgeY)));
 
       // Particles stay crisp and high-contrast permanently once settled
-      const baseAlpha = 0.28 + eased * 0.7;
+      const baseAlpha = (0.28 + eased * 0.7) * (eased > 0.9 ? 1 : edgeFade);
 
       if (p.accent && localP > 0.15 && localP < 0.92) {
         ctx.fillStyle = isDark
@@ -531,12 +584,13 @@ export function ParticleMorphStatement({
             {text}
           </p>
 
-          {/* Stipple Particle Morph Overlay */}
+          {/* Stipple Particle Morph Overlay (padded beyond stage for wide organic scatter) */}
           {!prefersReducedMotion && (
             <canvas
               ref={canvasRef}
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 w-full h-full"
+              className="pointer-events-none absolute -inset-x-28 -inset-y-[88px]"
+              style={{ width: 'calc(100% + 14rem)', height: 'calc(100% + 11rem)' }}
             />
           )}
         </div>
@@ -573,7 +627,7 @@ export function HeroMorphHeadline({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const particlesRef = useRef<MorphParticle[]>([]);
   const dimsRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
-  const pad = 16;
+  const pad = 128;
 
   const [progress, setProgress] = useState<number>(() => (prefersReducedMotion ? 1 : 0));
   const [layoutTick, setLayoutTick] = useState(0);
@@ -668,9 +722,10 @@ export function HeroMorphHeadline({
             const hA = hashIndex(idx, 19);
             const hB = hashIndex(idx, 53);
             const angle = ((hA % 360) * Math.PI) / 180;
-            const radius = 14 + (hB % 48);
-            const sx = x + Math.cos(angle) * radius;
-            const sy = y + Math.sin(angle) * radius * 0.85;
+            const u = (hB % 1000) / 1000;
+            const radius = 14 + u * u * 116;
+            const sx = x + Math.cos(angle) * radius * 1.2;
+            const sy = y + Math.sin(angle) * radius * 0.92;
             const xNorm = Math.max(0, Math.min(1, (x - pad) / Math.max(1, width)));
             const yNorm = Math.max(0, Math.min(1, (y - pad) / Math.max(1, height)));
             const charRatio = xNorm * 0.62 + yNorm * 0.38;
@@ -733,7 +788,12 @@ export function HeroMorphHeadline({
 
       const cx = p.sx + (p.tx - p.sx) * eased;
       const cy = p.sy + (p.ty - p.sy) * eased;
-      const baseAlpha = 0.28 + eased * 0.7;
+      if (cx <= 0 || cx >= w || cy <= 0 || cy >= h) continue;
+
+      const edgeX = Math.min(cx, w - cx) / 40;
+      const edgeY = Math.min(cy, h - cy) / 40;
+      const edgeFade = Math.max(0, Math.min(1, Math.min(edgeX, edgeY)));
+      const baseAlpha = (0.28 + eased * 0.7) * (eased > 0.9 ? 1 : edgeFade);
 
       if (p.accent && localP > 0.12 && localP < 0.92) {
         ctx.fillStyle = isDark
@@ -779,8 +839,8 @@ export function HeroMorphHeadline({
         <canvas
           ref={canvasRef}
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-4 z-20"
-          style={{ width: 'calc(100% + 2rem)', height: 'calc(100% + 2rem)' }}
+          className="pointer-events-none absolute -inset-32 z-20"
+          style={{ width: 'calc(100% + 16rem)', height: 'calc(100% + 16rem)' }}
         />
       )}
     </h1>
