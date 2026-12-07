@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ArrowRight,
@@ -138,6 +138,51 @@ export function PortfolioView({
   };
 
   const hasAvatar = Boolean(profile.avatarUrl.trim());
+  const [avatarIsTransparent, setAvatarIsTransparent] = useState(false);
+
+  useEffect(() => {
+    const url = profile.avatarUrl.trim();
+    if (!url || url.startsWith('data:image/jpeg')) {
+      setAvatarIsTransparent(false);
+      return;
+    }
+
+    let cancelled = false;
+    const img = new Image();
+    if (!url.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
+    img.onload = () => {
+      if (cancelled) return;
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 24;
+        canvas.height = 24;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, 24, 24);
+        const px = ctx.getImageData(0, 0, 24, 24).data;
+        let hasAlpha = false;
+        for (let i = 3; i < px.length; i += 4) {
+          if (px[i] < 245) {
+            hasAlpha = true;
+            break;
+          }
+        }
+        setAvatarIsTransparent(hasAlpha);
+      } catch {
+        setAvatarIsTransparent(false);
+      }
+    };
+    img.onerror = () => {
+      if (!cancelled) setAvatarIsTransparent(false);
+    };
+    img.src = url;
+
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.avatarUrl]);
 
   const handleDownloadAtsCv = () => {
     generateAtsCvPdf({
@@ -506,9 +551,13 @@ export function PortfolioView({
                       <MediaPreview
                         url={profile.avatarUrl}
                         alt={profile.fullName}
-                        objectFit="cover"
-                        objectPosition="top"
-                        className="w-full h-full transition-transform duration-500 hover:scale-[1.02]"
+                        objectFit={avatarIsTransparent ? 'contain' : 'cover'}
+                        objectPosition={avatarIsTransparent ? 'bottom' : 'top'}
+                        className={`w-full h-full transition-transform duration-500 hover:scale-[1.02] ${
+                          avatarIsTransparent
+                            ? 'drop-shadow-[0_14px_24px_rgba(15,23,42,0.22)] dark:drop-shadow-[0_18px_32px_rgba(0,0,0,0.85)]'
+                            : ''
+                        }`}
                       />
                     </div>
 

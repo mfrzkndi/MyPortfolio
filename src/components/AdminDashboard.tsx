@@ -57,7 +57,12 @@ import {
 } from '../types/portfolio';
 import { DEFAULT_SITE_PROFILE } from '../data/defaultPortfolio';
 import { generateAtsCvPdf } from '../utils/atsPdfGenerator';
-import { compressImageToDataUrl, removeSolidBackgroundToPng } from '../utils/cutout';
+import {
+  compressImageToDataUrl,
+  fileHasTransparency,
+  imageUrlToFile,
+  removePhotoBackgroundToPng,
+} from '../utils/cutout';
 import { MediaPreview } from './MediaPreview';
 
 interface AdminDashboardProps {
@@ -166,6 +171,8 @@ export function AdminDashboard({
   const [uploadTarget, setUploadTarget] = useState<string>('');
   const [autoCutoutAvatar, setAutoCutoutAvatar] = useState(false);
   const [cutoutDownloadUrl, setCutoutDownloadUrl] = useState<string | null>(null);
+  const [originalAvatarUrl, setOriginalAvatarUrl] = useState<string | null>(null);
+  const [removingBg, setRemovingBg] = useState(false);
 
   // Section Form Modal State
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
@@ -263,11 +270,32 @@ export function AdminDashboard({
     setSectionList([]);
   };
 
+  const persistAvatarProfile = async (
+    nextAvatarUrl: string,
+    successText: string,
+    fallbackText: string,
+  ) => {
+    const nextProfile: SiteProfile = { ...siteProfile, avatarUrl: nextAvatarUrl };
+    setSiteProfile(nextProfile);
+
+    const validationError = validateSiteProfileInput(nextProfile);
+    if (!validationError) {
+      await saveSiteProfile(nextProfile);
+      setHasCloudProfile(true);
+      await loadAdminData();
+      await onDataChanged();
+      setStatusMessage({ type: 'success', text: successText });
+    } else {
+      setStatusMessage({ type: 'success', text: fallbackText });
+    }
+  };
+
   const handleRemoveHeroAvatar = async () => {
     if (cutoutDownloadUrl) {
       URL.revokeObjectURL(cutoutDownloadUrl);
       setCutoutDownloadUrl(null);
     }
+    setOriginalAvatarUrl(null);
     const nextProfile: SiteProfile = { ...siteProfile, avatarUrl: '' };
     setSiteProfile(nextProfile);
     if (!validateSiteProfileInput(nextProfile)) {
@@ -284,6 +312,71 @@ export function AdminDashboard({
           type: 'success',
           text: 'Foto dihapus dari pratinjau. Klik "Simpan Semua Perubahan" untuk memperbarui cloud.',
         });
+      }
+    }
+  };
+
+  const applyCutoutToExistingAvatar = async (sourceUrl: string) => {
+    if (!sourceUrl.trim() || removingBg) return;
+    setRemovingBg(true);
+    setStatusMessage(null);
+    try {
+      const baseSourceUrl = originalAvatarUrl || sourceUrl;
+      if (!originalAvatarUrl) {
+        setOriginalAvatarUrl(sourceUrl);
+      }
+
+      const sourceFile = await imageUrlToFile(baseSourceUrl, 'hero-profile.png');
+      const result = await removePhotoBackgroundToPng(sourceFile);
+      if (cutoutDownloadUrl) URL.revokeObjectURL(cutoutDownloadUrl);
+      setCutoutDownloadUrl(result.previewUrl);
+
+      let resolvedUrl = '';
+      try {
+        resolvedUrl = await uploadMediaFile(result.file, 'images');
+      } catch {
+        resolvedUrl = await compressImageToDataUrl(result.file, 280000);
+      }
+
+      await persistAvatarProfile(
+        resolvedUrl,
+        'Latar belakang foto berhasil dihapus otomatis dan langsung diperbarui di Professional Profile Hero.',
+        'Latar belakang foto berhasil dihapus. Klik "Simpan Semua Perubahan" untuk menyimpan ke cloud.',
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatusMessage({
+        type: 'error',
+        text: `Gagal menghapus latar belakang foto (${msg}).`,
+      });
+    } finally {
+      setRemovingBg(false);
+    }
+  };
+
+  const handleToggleAutoCutout = async (checked: boolean) => {
+    setAutoCutoutAvatar(checked);
+    const currentUrl = siteProfile.avatarUrl.trim();
+    if (!currentUrl) return;
+
+    if (checked) {
+      await applyCutoutToExistingAvatar(currentUrl);
+    } else if (originalAvatarUrl) {
+      setRemovingBg(true);
+      try {
+        if (cutoutDownloadUrl) {
+          URL.revokeObjectURL(cutoutDownloadUrl);
+          setCutoutDownloadUrl(null);
+        }
+        const restored = originalAvatarUrl;
+        setOriginalAvatarUrl(null);
+        await persistAvatarProfile(
+          restored,
+          'Foto dikembalikan ke versi asli dengan latar belakang.',
+          'Foto dikembalikan ke versi asli. Klik "Simpan Semua Perubahan" untuk memperbarui cloud.',
+        );
+      } finally {
+        setRemovingBg(false);
       }
     }
   };
@@ -309,10 +402,17 @@ export function AdminDashboard({
           URL.revokeObjectURL(cutoutDownloadUrl);
           setCutoutDownloadUrl(null);
         }
-        if (autoCutoutAvatar) {
-          const result = await removeSolidBackgroundToPng(rawFile);
+        const rawFallbackUrl = await compressImageToDataUrl(rawFile, 280000).catch(() => null);
+        const alreadyTransparent = await fileHasTransparency(rawFile).catch(() => false);
+        const shouldRemoveBg = autoCutoutAvatar && !alreadyTransparent;
+
+        if (shouldRemoveBg) {
+          setOriginalAvatarUrl(rawFallbackUrl);
+          const result = await removePhotoBackgroundToPng(rawFile);
           fileToUpload = result.file;
           setCutoutDownloadUrl(result.previewUrl);
+        } else {
+          setOriginalAvatarUrl(null);
         }
 
         let resolvedUrl = '';
@@ -323,28 +423,19 @@ export function AdminDashboard({
         } catch {
           // If Firebase Storage is not provisioned/active, compress cleanly and persist directly in Firestore
           setUploadPercent(85);
-          resolvedUrl = await compressImageToDataUrl(fileToUpload, 280000);
+          resolvedUrl =
+            !autoCutoutAvatar && rawFallbackUrl
+              ? rawFallbackUrl
+              : await compressImageToDataUrl(fileToUpload, 280000);
         }
 
-        const nextProfile: SiteProfile = { ...siteProfile, avatarUrl: resolvedUrl };
-        setSiteProfile(nextProfile);
-
-        const validationError = validateSiteProfileInput(nextProfile);
-        if (!validationError) {
-          await saveSiteProfile(nextProfile);
-          setHasCloudProfile(true);
-          await loadAdminData();
-          await onDataChanged();
-          setStatusMessage({
-            type: 'success',
-            text: `Foto "${rawFile.name}" berhasil diunggah dan langsung ditampilkan pada bagian Professional Profile Hero.`,
-          });
-        } else {
-          setStatusMessage({
-            type: 'success',
-            text: `Foto "${rawFile.name}" siap dipasang. Lengkapi kolom profil yang wajib diisi lalu klik "Simpan Semua Perubahan".`,
-          });
-        }
+        await persistAvatarProfile(
+          resolvedUrl,
+          autoCutoutAvatar
+            ? `Foto "${rawFile.name}" berhasil dihapus latarnya dan langsung ditampilkan pada bagian Professional Profile Hero.`
+            : `Foto "${rawFile.name}" berhasil diunggah dan langsung ditampilkan pada bagian Professional Profile Hero.`,
+          `Foto "${rawFile.name}" siap dipasang. Lengkapi kolom profil yang wajib diisi lalu klik "Simpan Semua Perubahan".`,
+        );
         return;
       }
 
@@ -1412,11 +1503,16 @@ export function AdminDashboard({
                       <input
                         type="checkbox"
                         checked={autoCutoutAvatar}
-                        onChange={(e) => setAutoCutoutAvatar(e.target.checked)}
+                        disabled={removingBg}
+                        onChange={(e) => void handleToggleAutoCutout(e.target.checked)}
                         className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600"
                       />
                       <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                      <span>Hapus Latar Polos Otomatis (Opsional)</span>
+                      <span>
+                        {removingBg
+                          ? 'Menghapus latar belakang...'
+                          : 'Hapus Latar Belakang Otomatis (untuk foto JPG)'}
+                      </span>
                     </label>
                   </div>
 
@@ -1429,7 +1525,10 @@ export function AdminDashboard({
                         </span>
                         <button
                           type="button"
-                          onClick={() => setSiteProfile({ ...siteProfile, avatarUrl: '' })}
+                          onClick={() => {
+                            setOriginalAvatarUrl(null);
+                            setSiteProfile({ ...siteProfile, avatarUrl: '' });
+                          }}
                           className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline shrink-0 cursor-pointer"
                         >
                           Pakai URL
@@ -1464,12 +1563,12 @@ export function AdminDashboard({
 
                   {(cutoutDownloadUrl || siteProfile.avatarUrl.trim()) && (
                     <div className="flex flex-col sm:flex-row items-center gap-4 pt-2">
-                      <div className="w-28 h-28 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-100 dark:bg-slate-900 flex items-center justify-center shrink-0">
+                      <div className="w-28 h-28 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:10px_10px] flex items-center justify-center shrink-0">
                         <MediaPreview
                           url={siteProfile.avatarUrl.trim() || cutoutDownloadUrl || ''}
                           alt="Pratinjau Foto Profil Hero"
-                          objectFit="cover"
-                          objectPosition="top"
+                          objectFit="contain"
+                          objectPosition="bottom"
                           className="w-full h-full"
                         />
                       </div>
@@ -1478,6 +1577,21 @@ export function AdminDashboard({
                           Pratinjau foto profil. Foto akan langsung tampil di kartu <strong>Professional Profile</strong> pada bagian Hero halaman utama portofolio.
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
+                          {siteProfile.avatarUrl.trim() && (
+                            <button
+                              type="button"
+                              disabled={removingBg}
+                              onClick={() =>
+                                void applyCutoutToExistingAvatar(siteProfile.avatarUrl.trim())
+                              }
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-medium hover:bg-blue-100 dark:hover:bg-blue-900/60 cursor-pointer disabled:opacity-50"
+                            >
+                              <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>
+                                {removingBg ? 'Memproses...' : 'Hapus Latar Sekarang'}
+                              </span>
+                            </button>
+                          )}
                           {cutoutDownloadUrl && (
                             <a
                               href={cutoutDownloadUrl}
