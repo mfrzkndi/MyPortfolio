@@ -10,14 +10,15 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #0f172a;
-    transition: background-color 200ms ease, color 200ms ease;
+    background-color: #f4f6fb;
+    color: #0b1120;
+    transition: background-color 220ms ease, color 220ms ease;
   }
 
   .dark body {
-    background-color: #020617;
-    color: #f8fafc;
+    background-color: #050811;
+    color: #f1f5f9;
+    letter-spacing: 0.005em;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -29,6 +30,41 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Dataverse architectural coordinate micro-grid */
+.dataverse-grid {
+  background-image:
+    linear-gradient(to right, rgba(37, 99, 235, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(37, 99, 235, 0.06) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.dark .dataverse-grid {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.065) 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+/* Cosmic stipple starfield layer */
+.dataverse-starfield {
+  background-image:
+    radial-gradient(1.1px 1.1px at 18px 24px, rgba(15, 23, 42, 0.22) 100%, transparent),
+    radial-gradient(1px 1px at 84px 56px, rgba(37, 99, 235, 0.22) 100%, transparent),
+    radial-gradient(1.2px 1.2px at 142px 118px, rgba(15, 23, 42, 0.16) 100%, transparent),
+    radial-gradient(1px 1px at 210px 42px, rgba(15, 23, 42, 0.18) 100%, transparent);
+  background-size: 260px 160px;
+}
+
+.dark .dataverse-starfield {
+  background-image:
+    radial-gradient(1.2px 1.2px at 18px 24px, rgba(255, 255, 255, 0.34) 100%, transparent),
+    radial-gradient(1px 1px at 84px 56px, rgba(163, 230, 53, 0.28) 100%, transparent),
+    radial-gradient(1.2px 1.2px at 142px 118px, rgba(255, 255, 255, 0.22) 100%, transparent),
+    radial-gradient(1px 1px at 210px 42px, rgba(96, 165, 250, 0.28) 100%, transparent),
+    radial-gradient(1px 1px at 56px 132px, rgba(255, 255, 255, 0.2) 100%, transparent);
+  background-size: 260px 160px;
+}
+
 @keyframes marquee-rtl {
   0% {
     transform: translate3d(0, 0, 0);
@@ -38,15 +74,57 @@
   }
 }
 
+@keyframes orbit-cw {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbit-ccw {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes float-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
 .animate-marquee-rtl {
   display: flex;
   width: max-content;
-  animation: marquee-rtl 28s linear infinite;
+  animation: marquee-rtl 30s linear infinite;
   will-change: transform;
 }
 
 .animate-marquee-rtl:hover {
   animation-play-state: paused;
+}
+
+.animate-orbit-cw {
+  animation: orbit-cw 54s linear infinite;
+  will-change: transform;
+}
+
+.animate-orbit-ccw {
+  animation: orbit-ccw 72s linear infinite;
+  will-change: transform;
+}
+
+.animate-float-drift {
+  animation: float-drift 7s ease-in-out infinite;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {

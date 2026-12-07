@@ -41,13 +41,10 @@ function getInitialTheme(): ThemeMode {
   try {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
     if (saved === 'light' || saved === 'dark') return saved;
-    if (window.matchMedia?.('(prefers-color-scheme: dark)').matches) {
-      return 'dark';
-    }
   } catch {
     // Ignore storage read errors in restricted browsers
   }
-  return 'light';
+  return 'dark';
 }
 
 function getInitialLang(): Language {

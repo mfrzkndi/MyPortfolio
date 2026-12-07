@@ -614,7 +614,7 @@ export function AdminDashboard({
           onClick={() => onChangeLang('id')}
           className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
             lang === 'id'
-              ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+              ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-lime-400 shadow-sm'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
@@ -625,7 +625,7 @@ export function AdminDashboard({
           onClick={() => onChangeLang('en')}
           className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
             lang === 'en'
-              ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+              ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-lime-400 shadow-sm'
               : 'text-slate-600 dark:text-slate-400'
           }`}
         >
@@ -785,9 +785,9 @@ export function AdminDashboard({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
+    <div className="min-h-screen bg-[#f4f6fb] dark:bg-[#050811] text-slate-900 dark:text-slate-100 transition-colors duration-200">
       {/* Admin Top Bar: 3-Zone Contract */}
-      <header className="sticky top-0 z-40 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+      <header className="sticky top-0 z-40 bg-white/90 dark:bg-[#080d1a]/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <button
             type="button"
@@ -803,7 +803,7 @@ export function AdminDashboard({
               onClick={() => setActiveTab('portfolio')}
               className={`whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'portfolio'
-                  ? 'text-blue-700 dark:text-blue-400 underline underline-offset-4'
+                  ? 'text-blue-700 dark:text-lime-400 underline underline-offset-4'
                   : 'hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -814,7 +814,7 @@ export function AdminDashboard({
               onClick={() => setActiveTab('sections')}
               className={`whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'sections'
-                  ? 'text-blue-700 dark:text-blue-400 underline underline-offset-4'
+                  ? 'text-blue-700 dark:text-lime-400 underline underline-offset-4'
                   : 'hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -825,7 +825,7 @@ export function AdminDashboard({
               onClick={() => setActiveTab('profile')}
               className={`whitespace-nowrap shrink-0 cursor-pointer ${
                 activeTab === 'profile'
-                  ? 'text-blue-700 dark:text-blue-400 underline underline-offset-4'
+                  ? 'text-blue-700 dark:text-lime-400 underline underline-offset-4'
                   : 'hover:text-slate-900 dark:hover:text-white'
               }`}
             >

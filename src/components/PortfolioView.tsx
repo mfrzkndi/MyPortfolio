@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import {
+  ArrowRight,
   ArrowUpRight,
   Award,
   Briefcase,
@@ -32,9 +34,19 @@ import {
 } from '../types/portfolio';
 import { generateAtsCvPdf } from '../utils/atsPdfGenerator';
 import { isVideoMedia } from '../utils/media';
+import {
+  CornerCrosshairs,
+  DataverseBackdrop,
+  ScrollProgressBar,
+} from './DataverseDecor';
 import { MediaPreview } from './MediaPreview';
 import { ProjectLightbox } from './ProjectLightbox';
 import { ProjectVisual } from './ProjectVisual';
+import {
+  HeroMorphHeadline,
+  ParticleMorphStatement,
+  ScrambleRevealText,
+} from './ScrambleRevealText';
 
 interface PortfolioViewProps {
   profile: SiteProfile;
@@ -49,6 +61,8 @@ interface PortfolioViewProps {
 }
 
 type FilterOption = 'ALL' | PortfolioCategory;
+
+const EASE_CURVE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export function PortfolioView({
   profile,
@@ -135,9 +149,11 @@ export function PortfolioView({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
-      {/* Top Bar: Strict 3-Zone Contract */}
-      <header className="sticky top-0 z-40 bg-slate-50/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+    <div className="relative min-h-screen bg-[#f4f6fb] dark:bg-[#050811] text-slate-900 dark:text-slate-100 transition-colors duration-200">
+      <DataverseBackdrop />
+
+      {/* Top Bar: Strict 3-Zone Contract + Scroll Progress Hairline */}
+      <header className="sticky top-0 z-40 bg-[#f4f6fb]/85 dark:bg-[#050811]/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Single-line wordmark */}
           <a
@@ -162,7 +178,7 @@ export function PortfolioView({
                 e.preventDefault();
                 scrollToSection('ringkasan');
               }}
-              className="hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 dark:hover:text-lime-400 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               {t.nav.overview}
             </a>
@@ -172,7 +188,7 @@ export function PortfolioView({
                 e.preventDefault();
                 scrollToSection('portofolio');
               }}
-              className="hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 dark:hover:text-lime-400 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               {t.nav.portfolio}
             </a>
@@ -182,7 +198,7 @@ export function PortfolioView({
                 e.preventDefault();
                 scrollToSection('pengalaman');
               }}
-              className="hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 dark:hover:text-lime-400 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               {t.nav.experience}
             </a>
@@ -192,7 +208,7 @@ export function PortfolioView({
                 e.preventDefault();
                 scrollToSection('keahlian');
               }}
-              className="hover:text-slate-900 dark:hover:text-white hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-900 dark:hover:text-lime-400 hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0"
             >
               {t.nav.skills}
             </a>
@@ -203,7 +219,7 @@ export function PortfolioView({
             <button
               type="button"
               onClick={handleDownloadAtsCv}
-              className="hidden sm:inline-flex items-center gap-2 px-4 py-2 bg-slate-900 dark:bg-blue-600 text-white text-xs font-medium rounded-lg hover:bg-blue-700 dark:hover:bg-blue-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="hidden sm:inline-flex items-center gap-2 px-4 py-2 bg-slate-900 dark:bg-lime-400 text-white dark:text-slate-950 text-xs font-semibold rounded-lg hover:bg-blue-700 dark:hover:bg-lime-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t.nav.downloadCv}</span>
@@ -213,7 +229,7 @@ export function PortfolioView({
               onClick={onNavigateAdmin}
               aria-label={t.nav.adminPage}
               title={t.nav.adminPage}
-              className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-blue-600 dark:hover:border-blue-500 hover:text-blue-700 dark:hover:text-blue-400 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              className="w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700/80 bg-white/80 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 hover:border-blue-600 dark:hover:border-lime-400 hover:text-blue-700 dark:hover:text-lime-400 transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <Lock className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -228,10 +244,11 @@ export function PortfolioView({
             </button>
           </div>
         </div>
+        <ScrollProgressBar />
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-4 space-y-3">
+          <div className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#080d1a] px-4 py-4 space-y-3">
             {[
               { id: 'ringkasan', label: t.nav.overview },
               { id: 'portofolio', label: t.nav.portfolio },
@@ -242,7 +259,7 @@ export function PortfolioView({
                 key={nav.id}
                 type="button"
                 onClick={() => scrollToSection(nav.id)}
-                className="w-full text-left px-3 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg"
+                className="w-full text-left px-3 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/80 rounded-lg"
               >
                 {nav.label}
               </button>
@@ -253,7 +270,7 @@ export function PortfolioView({
                 setMobileMenuOpen(false);
                 onNavigateAdmin();
               }}
-              className="w-full text-left px-3 py-2.5 text-sm font-medium text-blue-700 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-lg"
+              className="w-full text-left px-3 py-2.5 text-sm font-medium text-blue-700 dark:text-lime-400 hover:bg-blue-50 dark:hover:bg-slate-800/80 rounded-lg"
             >
               {t.nav.adminPage}
             </button>
@@ -262,7 +279,7 @@ export function PortfolioView({
               <div
                 role="group"
                 aria-label="Language switcher"
-                className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 p-0.5 text-xs font-medium"
+                className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-900 p-0.5 text-xs font-medium"
               >
                 <button
                   type="button"
@@ -291,7 +308,7 @@ export function PortfolioView({
               <button
                 type="button"
                 onClick={onToggleTheme}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
               >
                 {theme === 'dark' ? (
                   <>
@@ -313,7 +330,7 @@ export function PortfolioView({
                 setMobileMenuOpen(false);
                 handleDownloadAtsCv();
               }}
-              className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-slate-900 dark:bg-blue-600 text-white text-sm font-medium rounded-lg cursor-pointer"
+              className="flex items-center justify-center gap-2 w-full px-4 py-2.5 bg-slate-900 dark:bg-lime-400 text-white dark:text-slate-950 text-sm font-semibold rounded-lg cursor-pointer"
             >
               <Download className="w-4 h-4" aria-hidden="true" />
               <span>{t.nav.downloadCvFull}</span>
@@ -322,16 +339,16 @@ export function PortfolioView({
         )}
       </header>
 
-      <main>
+      <main className="relative z-10">
         {/* Hero Split */}
         <section
           id="ringkasan"
           className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-16 sm:pt-8 sm:pb-20"
         >
-          {/* Compact Page Preferences Strip (Language & Theme) */}
-          <div className="flex items-center justify-between gap-4 pb-6 mb-4 sm:mb-6 border-b border-slate-200/70 dark:border-slate-800/80">
-            <span className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-              <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+          {/* Compact Page Preferences Strip */}
+          <div className="flex items-center justify-between gap-4 pb-5 mb-6 sm:mb-8 border-b border-slate-200/80 dark:border-slate-800/80">
+            <span className="inline-flex items-center gap-1.5 text-xs font-mono text-slate-500 dark:text-slate-400">
+              <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-lime-400" aria-hidden="true" />
               <span>{profile.location}</span>
             </span>
 
@@ -339,7 +356,7 @@ export function PortfolioView({
               <div
                 role="group"
                 aria-label="Language"
-                className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-medium"
+                className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-200/70 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-medium"
               >
                 <Languages className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 mx-1.5" aria-hidden="true" />
                 <button
@@ -348,7 +365,7 @@ export function PortfolioView({
                   aria-pressed={lang === 'id'}
                   className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
                     lang === 'id'
-                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-lime-400 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -360,7 +377,7 @@ export function PortfolioView({
                   aria-pressed={lang === 'en'}
                   className={`px-2 py-1 rounded-md transition-colors cursor-pointer ${
                     lang === 'en'
-                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-lime-400 shadow-sm'
                       : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -372,7 +389,7 @@ export function PortfolioView({
                 type="button"
                 onClick={onToggleTheme}
                 aria-label={theme === 'dark' ? t.controls.switchToLight : t.controls.switchToDark}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 {theme === 'dark' ? (
                   <>
@@ -390,26 +407,46 @@ export function PortfolioView({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-            <div className="lg:col-span-7 flex flex-col justify-between py-2">
+            {/* Left Typographic Hero */}
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: EASE_CURVE }}
+              className="lg:col-span-7 flex flex-col justify-between py-2"
+            >
               <div className="space-y-5">
-                <p className="text-xs font-medium text-blue-700 dark:text-blue-400 tracking-normal">
-                  {profile.roleTitle} · {profile.heroOrgLabel || profile.location}
-                </p>
-                <h1 className="font-display text-[clamp(2.15rem,4vw,3.4rem)] font-bold text-slate-900 dark:text-white leading-[1.08] tracking-tight text-balance">
-                  {profile.headline}
-                </h1>
-                <p className="text-[15px] sm:text-base leading-relaxed text-slate-600 dark:text-slate-300 max-w-2xl">
-                  {profile.summary}
-                </p>
+                <ScrambleRevealText
+                  as="p"
+                  mode="mount"
+                  durationMs={1150}
+                  enableParticles
+                  text={`[00] · ${profile.roleTitle} · ${profile.heroOrgLabel || profile.location}`}
+                  className="text-xs font-mono font-medium text-blue-700 dark:text-lime-400 tracking-normal"
+                />
+                <HeroMorphHeadline
+                  text={profile.headline}
+                  theme={theme}
+                  durationMs={1500}
+                  className="font-display text-[clamp(2.25rem,4.1vw,3.6rem)] font-bold text-slate-900 dark:text-white leading-[1.05] tracking-tight text-balance"
+                />
+                <ScrambleRevealText
+                  as="p"
+                  mode="mount"
+                  durationMs={1050}
+                  text={profile.summary}
+                  scrambledClassName="text-slate-400/50 dark:text-slate-600/65"
+                  className="text-[15px] sm:text-base leading-relaxed text-slate-600 dark:text-slate-300 max-w-2xl"
+                />
               </div>
 
-              <div className="mt-8 pt-6 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-4">
+              <div className="mt-8 pt-6 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center gap-4">
                 <button
                   type="button"
                   onClick={() => scrollToSection('portofolio')}
-                  className="px-6 py-3 bg-blue-700 dark:bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  className="inline-flex items-center gap-2 px-6 py-3 bg-blue-700 dark:bg-lime-400 text-white dark:text-slate-950 text-sm font-semibold rounded-lg hover:bg-blue-800 dark:hover:bg-lime-300 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 >
-                  {t.hero.explorePortfolio}
+                  <span>{t.hero.explorePortfolio}</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </button>
                 <a
                   href="#kontak"
@@ -417,7 +454,7 @@ export function PortfolioView({
                     e.preventDefault();
                     scrollToSection('kontak');
                   }}
-                  className="px-6 py-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-sm font-medium rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+                  className="px-6 py-3 bg-white/85 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-sm font-medium rounded-lg hover:border-blue-600 dark:hover:border-lime-400 transition-colors whitespace-nowrap shrink-0"
                 >
                   {t.hero.contactMe}
                 </a>
@@ -425,45 +462,77 @@ export function PortfolioView({
                   href={resolvedCvUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-blue-400 transition-colors ml-auto sm:ml-2 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-blue-700 dark:hover:text-lime-400 transition-colors ml-auto sm:ml-2 whitespace-nowrap shrink-0"
                 >
                   <span>{t.hero.viewOriginalCv}</span>
                   <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
                 </a>
               </div>
-            </div>
+            </motion.div>
 
-            {/* Right Visual Column: Aesthetic Background-Free Portrait Showcase */}
-            <div className="lg:col-span-5">
+            {/* Right Visual Column: Background-Free Portrait / Centerpiece in Dataverse Orbital Stage */}
+            <motion.div
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.55, delay: 0.08, ease: EASE_CURVE }}
+              className="lg:col-span-5"
+            >
               {hasAvatar ? (
                 <div className="relative flex flex-col items-center justify-end pt-4 pb-2">
-                  {/* Soft ambient studio glow & hairline editorial rings (transparent canvas, no box) */}
+                  {/* Rotating Dataverse Orbital Rings & Studio Radial Glow */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-4 top-6 bottom-12 flex items-center justify-center"
+                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
                   >
-                    <div className="w-72 h-72 sm:w-80 sm:h-80 rounded-full bg-gradient-to-tr from-blue-500/15 via-sky-400/10 to-indigo-500/15 dark:from-blue-500/20 dark:via-sky-400/10 dark:to-indigo-500/20 blur-2xl" />
+                    <div className="w-72 h-72 sm:w-80 sm:h-80 rounded-full bg-gradient-to-tr from-blue-600/18 via-sky-400/10 to-lime-400/18 dark:from-blue-500/20 dark:via-cyan-400/10 dark:to-lime-400/15 blur-2xl" />
+
+                    {/* Outer slow clockwise orbit */}
                     <svg
-                      viewBox="0 0 360 360"
-                      className="absolute w-72 h-72 sm:w-[340px] sm:h-[340px] text-slate-300/70 dark:text-slate-700/70"
+                      viewBox="0 0 380 380"
+                      className="animate-orbit-cw absolute w-72 h-72 sm:w-[360px] sm:h-[360px] text-blue-600/35 dark:text-lime-400/35"
                       fill="none"
                     >
-                      <circle cx="180" cy="180" r="168" stroke="currentColor" strokeWidth="1" strokeDasharray="4 6" />
-                      <circle cx="180" cy="180" r="134" stroke="currentColor" strokeWidth="0.75" />
+                      <circle
+                        cx="190"
+                        cy="190"
+                        r="176"
+                        stroke="currentColor"
+                        strokeWidth="1"
+                        strokeDasharray="6 8"
+                      />
+                      <rect x="187" y="11" width="6" height="6" transform="rotate(45 190 14)" fill="currentColor" />
+                      <rect x="363" y="187" width="6" height="6" transform="rotate(45 366 190)" stroke="currentColor" strokeWidth="1.2" />
+                    </svg>
+
+                    {/* Inner counter-clockwise precision vector ring */}
+                    <svg
+                      viewBox="0 0 320 320"
+                      className="animate-orbit-ccw absolute w-60 h-60 sm:w-[290px] sm:h-[290px] text-slate-400/50 dark:text-slate-600/70"
+                      fill="none"
+                    >
+                      <circle
+                        cx="160"
+                        cy="160"
+                        r="142"
+                        stroke="currentColor"
+                        strokeWidth="0.75"
+                        strokeDasharray="2 10"
+                      />
+                      <path d="M160 12V24M160 296V308M12 160H24M296 160H308" stroke="currentColor" strokeWidth="1.25" />
                     </svg>
                   </div>
 
-                  {/* Cutout portrait floating cleanly with zero container box */}
-                  <div className="relative z-10 w-full max-w-[340px] h-[340px] sm:h-[390px] flex items-end justify-center">
+                  {/* Background-Free Cutout Portrait */}
+                  <div className="relative z-10 w-full max-w-[340px] h-[340px] sm:h-[390px] flex items-end justify-center animate-float-drift">
                     <MediaPreview
                       url={profile.avatarUrl}
                       alt={profile.fullName}
                       objectFit="contain"
-                      className="w-full h-full drop-shadow-[0_22px_36px_rgba(15,23,42,0.18)] dark:drop-shadow-[0_24px_42px_rgba(0,0,0,0.75)] transition-transform duration-500 hover:scale-[1.02]"
+                      className="w-full h-full drop-shadow-[0_22px_36px_rgba(15,23,42,0.2)] dark:drop-shadow-[0_26px_46px_rgba(0,0,0,0.85)] transition-transform duration-500 hover:scale-[1.02]"
                     />
                   </div>
 
-                  {/* Clean hairline floor & unboxed architectural caption */}
+                  {/* Horizon Registration Line & Unboxed Architectural Caption */}
                   <div className="relative z-10 w-full max-w-sm border-t border-slate-300/80 dark:border-slate-700/80 pt-3.5 mt-1 flex items-center justify-between gap-4">
                     <div>
                       <p className="font-display text-base font-semibold text-slate-900 dark:text-white leading-tight">
@@ -474,23 +543,30 @@ export function PortfolioView({
                       </p>
                     </div>
                     {profile.heroBadgeValue && (
-                      <span className="font-mono text-xs text-blue-700 dark:text-blue-400 tabular-nums shrink-0">
+                      <span className="font-mono text-xs text-blue-700 dark:text-lime-400 tabular-nums shrink-0">
                         {profile.heroBadgeValue}
                       </span>
                     )}
                   </div>
                 </div>
               ) : (
-                <div className="relative flex flex-col justify-between py-4 px-2 sm:px-4">
-                  {/* Open studio aura behind architectural centerpiece */}
+                <div className="relative p-6 sm:p-7 rounded-2xl border border-slate-200/80 dark:border-slate-800/90 bg-white/65 dark:bg-[#0b1020]/70 backdrop-blur-md">
+                  <CornerCrosshairs />
+
+                  {/* Subtle rotating orbital SVG behind header */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute -top-6 right-0 w-56 h-56 rounded-full bg-blue-500/10 dark:bg-blue-500/15 blur-3xl"
-                  />
+                    className="pointer-events-none absolute -top-4 -right-4 w-44 h-44 opacity-45 dark:opacity-35"
+                  >
+                    <svg viewBox="0 0 180 180" className="animate-orbit-cw w-full h-full text-blue-600 dark:text-lime-400" fill="none">
+                      <circle cx="90" cy="90" r="76" stroke="currentColor" strokeWidth="0.8" strokeDasharray="4 7" />
+                      <circle cx="90" cy="90" r="52" stroke="currentColor" strokeWidth="0.6" />
+                    </svg>
+                  </div>
 
                   <div className="relative flex items-start justify-between gap-4 pb-6">
                     <div>
-                      <p className="font-mono text-xs text-blue-700 dark:text-blue-400 mb-1.5">
+                      <p className="font-mono text-[11px] text-blue-700 dark:text-lime-400 mb-1.5">
                         {t.hero.profileLabel}
                       </p>
                       <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
@@ -502,7 +578,7 @@ export function PortfolioView({
                         </p>
                       )}
                     </div>
-                    <div className="w-14 h-14 rounded-full border border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm flex items-center justify-center font-display text-lg font-bold text-blue-700 dark:text-blue-400 shrink-0">
+                    <div className="w-13 h-13 rounded-full border border-blue-600/30 dark:border-lime-400/40 bg-white/80 dark:bg-slate-950/90 flex items-center justify-center font-display text-base font-bold text-blue-700 dark:text-lime-400 shrink-0">
                       {initials}
                     </div>
                   </div>
@@ -535,7 +611,7 @@ export function PortfolioView({
                     {profile.heroStackValue && (
                       <div className="flex items-center justify-between text-xs gap-4">
                         <span className="text-slate-500 dark:text-slate-400">{t.hero.coreStack}</span>
-                        <span className="font-mono text-blue-700 dark:text-blue-400 text-right">
+                        <span className="font-mono text-blue-700 dark:text-lime-400 text-right">
                           {profile.heroStackValue}
                         </span>
                       </div>
@@ -544,7 +620,7 @@ export function PortfolioView({
 
                   <div className="relative pt-4 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                     <span className="flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                      <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-lime-400" aria-hidden="true" />
                       <span>{profile.location}</span>
                     </span>
                     {profile.heroBadgeValue && (
@@ -555,36 +631,59 @@ export function PortfolioView({
                   </div>
                 </div>
               )}
-            </div>
+            </motion.div>
           </div>
 
-          {/* Full-width KPI Strip Below Hero Split */}
+          {/* Full-width Dataverse KPI Matrix Below Hero Split */}
           {profile.kpis.length > 0 && (
-            <div
-              className={`mt-10 grid grid-cols-2 ${
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, delay: 0.16, ease: EASE_CURVE }}
+              className={`relative mt-10 grid grid-cols-2 ${
                 profile.kpis.length >= 4
                   ? 'lg:grid-cols-4'
                   : profile.kpis.length === 3
                     ? 'lg:grid-cols-3'
                     : 'lg:grid-cols-2'
-              } border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800`}
+              } border border-slate-200 dark:border-slate-800/90 bg-white/80 dark:bg-[#0b1020]/85 backdrop-blur-sm rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800/90`}
             >
+              <CornerCrosshairs />
               {profile.kpis.map((kpi, idx) => (
-                <div key={`${kpi.value}-${idx}`} className="p-5 sm:p-6">
-                  <p className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tabular-nums">
-                    {kpi.value}
+                <div
+                  key={`${kpi.value}-${idx}`}
+                  className="p-5 sm:p-6 transition-colors hover:bg-blue-50/40 dark:hover:bg-slate-900/70"
+                >
+                  <p className="font-mono text-[11px] text-blue-700/80 dark:text-lime-400/80 tabular-nums mb-1">
+                    {`0${idx + 1}`.slice(-2)}
                   </p>
+                  <ScrambleRevealText
+                    as="p"
+                    text={kpi.value}
+                    enableParticles
+                    startOffset="start 98%"
+                    endOffset="center 72%"
+                    className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tabular-nums"
+                  />
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{kpi.label}</p>
                 </div>
               ))}
-            </div>
+            </motion.div>
           )}
         </section>
 
-        {/* Subtle Editorial Marquee Divider (Right-to-Left) */}
+        {/* Kinetic [cafeteria]/2027 Directional Ticker Divider (Right-to-Left) */}
         {profile.marqueeItems.length > 0 && (
-          <div className="border-y border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-3.5 overflow-hidden">
-            <div className="animate-marquee-rtl text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap select-none">
+          <div className="border-y border-slate-200 dark:border-slate-800/90 bg-white/80 dark:bg-[#080d1a] py-3.5 overflow-hidden">
+            <div
+              className="animate-marquee-rtl text-xs font-mono text-slate-600 dark:text-slate-300 whitespace-nowrap select-none"
+              style={{
+                maskImage:
+                  'linear-gradient(to right, transparent, black 8%, black 92%, transparent)',
+                WebkitMaskImage:
+                  'linear-gradient(to right, transparent, black 8%, black 92%, transparent)',
+              }}
+            >
               {[0, 1].map((dup) => (
                 <div
                   key={dup}
@@ -594,7 +693,12 @@ export function PortfolioView({
                   {profile.marqueeItems.map((text, idx) => (
                     <span key={`${dup}-${idx}`} className="inline-flex items-center gap-8">
                       <span>{text}</span>
-                      <span aria-hidden="true">·</span>
+                      <span
+                        aria-hidden="true"
+                        className="text-blue-600 dark:text-lime-400 font-semibold"
+                      >
+                        →
+                      </span>
                     </span>
                   ))}
                 </div>
@@ -603,13 +707,43 @@ export function PortfolioView({
           </div>
         )}
 
+        {/* [cafeteria]-Inspired Scroll-Progress Particle Morph & Cipher Showcase */}
+        <ParticleMorphStatement
+          text={lang === 'id' ? 'DATA KE KEPUTUSAN' : 'DATA TO DECISIONS'}
+          eyebrow={
+            lang === 'id'
+              ? '[DATAVERSE] · RISET OPERASI & ANALITIK'
+              : '[DATAVERSE] · OPERATIONS RESEARCH & ANALYTICS'
+          }
+          caption={
+            profile.heroStackValue
+              ? `${profile.heroFocusValue} · ${profile.heroStackValue}`
+              : profile.heroFocusValue
+          }
+          theme={theme}
+        />
+
         {/* Portfolio Grid Section */}
         <section id="portofolio" className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.08 }}
+            transition={{ duration: 0.4, ease: EASE_CURVE }}
+            className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10"
+          >
             <div>
-              <h2 className="font-display text-3xl font-bold text-slate-900 dark:text-white tracking-tight text-balance">
-                {profile.portfolioHeading}
-              </h2>
+              <ScrambleRevealText
+                as="p"
+                text={`[01] · ${t.nav.portfolio}`}
+                className="font-mono text-xs text-blue-700 dark:text-lime-400 mb-2 tabular-nums"
+              />
+              <ScrambleRevealText
+                as="h2"
+                text={profile.portfolioHeading}
+                enableParticles
+                className="font-display text-3xl font-bold text-slate-900 dark:text-white tracking-tight text-balance"
+              />
               {profile.portfolioSubtitle && (
                 <p className="text-sm text-slate-600 dark:text-slate-300 mt-2 max-w-2xl">
                   {profile.portfolioSubtitle}
@@ -621,14 +755,14 @@ export function PortfolioView({
             <div
               role="group"
               aria-label={lang === 'id' ? 'Filter kategori portofolio' : 'Filter portfolio category'}
-              className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-200/70 dark:bg-slate-800/90 rounded-xl"
+              className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-200/75 dark:bg-[#0b1020] border border-slate-200 dark:border-slate-800 rounded-xl"
             >
               <button
                 type="button"
                 onClick={() => setSelectedCategory('ALL')}
                 className={`px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedCategory === 'ALL'
-                    ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                    ? 'bg-white dark:bg-lime-400 text-slate-900 dark:text-slate-950 shadow-sm font-semibold'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
@@ -641,7 +775,7 @@ export function PortfolioView({
                   onClick={() => setSelectedCategory(cat)}
                   className={`px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     selectedCategory === cat
-                      ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-white shadow-sm'
+                      ? 'bg-white dark:bg-lime-400 text-slate-900 dark:text-slate-950 shadow-sm font-semibold'
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
@@ -649,19 +783,19 @@ export function PortfolioView({
                 </button>
               ))}
             </div>
-          </div>
+          </motion.div>
 
           {isLoading ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {[1, 2, 3].map((n) => (
                 <div
                   key={n}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl h-80 animate-pulse"
+                  className="bg-white dark:bg-[#0b1020] border border-slate-200 dark:border-slate-800 rounded-2xl h-80 animate-pulse"
                 />
               ))}
             </div>
           ) : filteredItems.length === 0 ? (
-            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center">
+            <div className="bg-white dark:bg-[#0b1020] border border-slate-200 dark:border-slate-800 rounded-2xl p-12 text-center">
               <p className="text-sm text-slate-600 dark:text-slate-400">
                 {t.portfolio.empty}
               </p>
@@ -674,25 +808,36 @@ export function PortfolioView({
                   Boolean(item.videoUrl.trim()) ||
                   item.galleryUrls.some((u) => isVideoMedia(u));
                 const isWide = selectedCategory === 'ALL' && item.featured && idx === 0;
+                const indexCode = String(idx + 1).padStart(2, '0');
 
                 return (
-                  <article
+                  <motion.article
                     key={item.id}
-                    className={`group bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden flex flex-col justify-between transition-transform duration-200 hover:-translate-y-0.5 ${
+                    initial={{ opacity: 0, y: 18 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.08 }}
+                    transition={{
+                      duration: 0.4,
+                      delay: Math.min(idx * 0.05, 0.25),
+                      ease: EASE_CURVE,
+                    }}
+                    className={`relative group bg-white/90 dark:bg-[#0b1020]/90 backdrop-blur-sm border border-slate-200 dark:border-slate-800/90 hover:border-blue-500/70 dark:hover:border-lime-400/60 rounded-2xl overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 ${
                       isWide ? 'md:col-span-2' : ''
                     }`}
                   >
+                    {isWide && <CornerCrosshairs className="z-20" />}
+
                     <button
                       type="button"
                       onClick={() => setActiveProject(item)}
                       className="text-left flex flex-col flex-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
                     >
-                      <div className="w-full aspect-[16/10] bg-slate-100 dark:bg-slate-800 overflow-hidden relative">
+                      <div className="w-full aspect-[16/10] bg-slate-100 dark:bg-[#070b17] overflow-hidden relative border-b border-slate-200/70 dark:border-slate-800/80">
                         {hasPhoto ? (
                           <MediaPreview
                             url={item.coverImageUrl}
                             alt={item.title}
-                            className="w-full h-full transition-transform duration-300 group-hover:scale-[1.02]"
+                            className="w-full h-full transition-transform duration-300 group-hover:scale-[1.03]"
                             compact
                           />
                         ) : item.videoUrl.trim() ? (
@@ -715,7 +860,10 @@ export function PortfolioView({
                         <div>
                           <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400 mb-2">
                             <span className="truncate">
-                              <span className="font-medium text-blue-700 dark:text-blue-400">{item.category}</span>
+                              <span className="font-mono tabular-nums mr-1.5 text-slate-400 dark:text-slate-500">
+                                [{indexCode}]
+                              </span>
+                              <span className="font-medium text-blue-700 dark:text-lime-400">{item.category}</span>
                               <span className="mx-1.5" aria-hidden="true">·</span>
                               <span className="font-mono tabular-nums">{item.period}</span>
                             </span>
@@ -727,7 +875,7 @@ export function PortfolioView({
                             )}
                           </div>
 
-                          <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white leading-snug group-hover:text-blue-700 dark:group-hover:text-blue-400 transition-colors">
+                          <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white leading-snug group-hover:text-blue-700 dark:group-hover:text-lime-400 transition-colors">
                             {item.title}
                           </h3>
                           <p className="text-sm text-slate-600 dark:text-slate-300 mt-2 line-clamp-3 leading-relaxed">
@@ -735,18 +883,18 @@ export function PortfolioView({
                           </p>
                         </div>
 
-                        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 text-xs">
-                          <span className="text-slate-500 dark:text-slate-400 truncate">
+                        <div className="pt-4 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3 text-xs">
+                          <span className="text-slate-500 dark:text-slate-400 truncate font-mono">
                             {item.tools.slice(0, 3).join(' · ')}
                           </span>
-                          <span className="font-medium text-slate-900 dark:text-slate-100 inline-flex items-center gap-1 shrink-0 group-hover:text-blue-700 dark:group-hover:text-blue-400">
+                          <span className="font-medium text-slate-900 dark:text-slate-100 inline-flex items-center gap-1 shrink-0 group-hover:text-blue-700 dark:group-hover:text-lime-400">
                             {t.portfolio.detail}
-                            <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            <ArrowUpRight className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
                           </span>
                         </div>
                       </div>
                     </button>
-                  </article>
+                  </motion.article>
                 );
               })}
             </div>
@@ -754,29 +902,42 @@ export function PortfolioView({
         </section>
 
         {/* Working Experience & Achievements */}
-        <section id="pengalaman" className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 py-16 sm:py-20">
+        <section
+          id="pengalaman"
+          className="border-t border-slate-200 dark:border-slate-800/90 bg-white/80 dark:bg-[#080d1a]/90 backdrop-blur-sm py-16 sm:py-20"
+        >
           <div className="max-w-6xl mx-auto px-4 sm:px-6 space-y-16">
             {/* Experience */}
             {experiences.length > 0 && (
               <div>
-                <div className="flex items-center gap-2.5 text-xs font-medium text-blue-700 dark:text-blue-400 mb-2">
+                <div className="flex items-center gap-2.5 text-xs font-mono font-medium text-blue-700 dark:text-lime-400 mb-2">
                   <Briefcase className="w-4 h-4" aria-hidden="true" />
-                  <span>{t.sections.careerKicker}</span>
+                  <ScrambleRevealText text={`[02] · ${t.sections.careerKicker}`} />
                 </div>
-                <h2 className="font-display text-3xl font-bold text-slate-900 dark:text-white tracking-tight mb-8">
-                  {t.sections.experienceHeading}
-                </h2>
+                <ScrambleRevealText
+                  as="h2"
+                  text={t.sections.experienceHeading}
+                  enableParticles
+                  className="font-display text-3xl font-bold text-slate-900 dark:text-white tracking-tight mb-8"
+                />
 
-                <div className="divide-y divide-slate-200 dark:divide-slate-800 border-y border-slate-200 dark:border-slate-800">
-                  {experiences.map((exp) => {
+                <div className="divide-y divide-slate-200 dark:divide-slate-800/90 border-y border-slate-200 dark:border-slate-800/90">
+                  {experiences.map((exp, idx) => {
                     const bullets = exp.details
                       .split('\n')
                       .map((line) => line.trim())
                       .filter(Boolean);
                     return (
-                      <div key={exp.id} className="py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+                      <motion.div
+                        key={exp.id}
+                        initial={{ opacity: 0, y: 14 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        viewport={{ once: true, amount: 0.08 }}
+                        transition={{ duration: 0.4, delay: idx * 0.05, ease: EASE_CURVE }}
+                        className="py-8 grid grid-cols-1 lg:grid-cols-12 gap-6"
+                      >
                         <div className="lg:col-span-4 space-y-1">
-                          <p className="font-mono text-xs text-blue-700 dark:text-blue-400 tabular-nums">
+                          <p className="font-mono text-xs text-blue-700 dark:text-lime-400 tabular-nums">
                             {exp.period}
                           </p>
                           <h3 className="font-display text-xl font-semibold text-slate-900 dark:text-white">
@@ -789,7 +950,7 @@ export function PortfolioView({
                         </div>
 
                         <div className="lg:col-span-8 space-y-4">
-                          <ul className="space-y-2.5 text-[15px] text-slate-700 dark:text-slate-300 leading-relaxed list-disc pl-5">
+                          <ul className="space-y-2.5 text-[15px] text-slate-700 dark:text-slate-300 leading-relaxed list-disc pl-5 marker:text-blue-600 dark:marker:text-lime-400">
                             {bullets.map((b, i) => (
                               <li key={i}>{b}</li>
                             ))}
@@ -800,7 +961,7 @@ export function PortfolioView({
                             </div>
                           )}
                         </div>
-                      </div>
+                      </motion.div>
                     );
                   })}
                 </div>
@@ -810,21 +971,29 @@ export function PortfolioView({
             {/* Achievements */}
             {achievements.length > 0 && (
               <div>
-                <div className="flex items-center gap-2.5 text-xs font-medium text-blue-700 dark:text-blue-400 mb-2">
+                <div className="flex items-center gap-2.5 text-xs font-mono font-medium text-blue-700 dark:text-lime-400 mb-2">
                   <Award className="w-4 h-4" aria-hidden="true" />
-                  <span>{t.sections.recognitionKicker}</span>
+                  <ScrambleRevealText text={`[03] · ${t.sections.recognitionKicker}`} />
                 </div>
-                <h2 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight mb-8">
-                  {t.sections.achievementsHeading}
-                </h2>
+                <ScrambleRevealText
+                  as="h2"
+                  text={t.sections.achievementsHeading}
+                  enableParticles
+                  className="font-display text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight mb-8"
+                />
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  {achievements.map((ach) => (
-                    <div
+                  {achievements.map((ach, idx) => (
+                    <motion.div
                       key={ach.id}
-                      className="p-6 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-3"
+                      initial={{ opacity: 0, y: 14 }}
+                      whileInView={{ opacity: 1, y: 0 }}
+                      viewport={{ once: true, amount: 0.08 }}
+                      transition={{ duration: 0.4, delay: idx * 0.06, ease: EASE_CURVE }}
+                      className="relative p-6 bg-slate-50/90 dark:bg-[#0b1020] border border-slate-200 dark:border-slate-800/90 rounded-2xl space-y-3 hover:border-blue-500/60 dark:hover:border-lime-400/50 transition-colors"
                     >
+                      <CornerCrosshairs />
                       <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-mono tabular-nums text-blue-700 dark:text-blue-400">{ach.period}</span>
+                        <span className="font-mono tabular-nums text-blue-700 dark:text-lime-400">{ach.period}</span>
                         <span>{ach.location}</span>
                       </div>
                       <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
@@ -839,7 +1008,7 @@ export function PortfolioView({
                           <MediaPreview url={ach.mediaUrl} alt={ach.title} />
                         </div>
                       )}
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
               </div>
@@ -850,19 +1019,23 @@ export function PortfolioView({
               <div className="lg:col-span-5 space-y-8">
                 {educations.length > 0 && (
                   <div>
-                    <div className="flex items-center gap-2 text-xs font-medium text-blue-700 dark:text-blue-400 mb-2">
+                    <div className="flex items-center gap-2 text-xs font-mono font-medium text-blue-700 dark:text-lime-400 mb-2">
                       <GraduationCap className="w-4 h-4" aria-hidden="true" />
-                      <span>{t.sections.academicKicker}</span>
+                      <ScrambleRevealText text={t.sections.academicKicker} />
                     </div>
-                    <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white tracking-tight mb-4">
-                      {t.sections.educationHeading}
-                    </h2>
+                    <ScrambleRevealText
+                      as="h2"
+                      text={t.sections.educationHeading}
+                      enableParticles
+                      className="font-display text-2xl font-bold text-slate-900 dark:text-white tracking-tight mb-4"
+                    />
                     <div className="space-y-4">
                       {educations.map((edu) => (
                         <div
                           key={edu.id}
-                          className="p-6 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-2"
+                          className="relative p-6 bg-slate-50/90 dark:bg-[#0b1020] border border-slate-200 dark:border-slate-800/90 rounded-2xl space-y-2"
                         >
+                          <CornerCrosshairs />
                           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                             <span>{edu.location}</span>
                             <span className="font-mono tabular-nums">{edu.period}</span>
@@ -874,7 +1047,7 @@ export function PortfolioView({
                             <p className="text-sm text-slate-700 dark:text-slate-300">{edu.subtitle}</p>
                           )}
                           {edu.details && (
-                            <p className="font-mono text-sm font-semibold text-blue-700 dark:text-blue-400 pt-1 tabular-nums whitespace-pre-line">
+                            <p className="font-mono text-sm font-semibold text-blue-700 dark:text-lime-400 pt-1 tabular-nums whitespace-pre-line">
                               {edu.details}
                             </p>
                           )}
@@ -891,15 +1064,18 @@ export function PortfolioView({
 
                 {certifications.length > 0 && (
                   <div>
-                    <h3 className="font-display text-xl font-bold text-slate-900 dark:text-white mb-4">
-                      {t.sections.certificationsHeading}
-                    </h3>
+                    <ScrambleRevealText
+                      as="h3"
+                      text={t.sections.certificationsHeading}
+                      className="font-display text-xl font-bold text-slate-900 dark:text-white mb-4"
+                    />
                     <div className="space-y-4">
                       {certifications.map((cert) => (
                         <div
                           key={cert.id}
-                          className="p-6 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl space-y-2"
+                          className="relative p-6 bg-slate-50/90 dark:bg-[#0b1020] border border-slate-200 dark:border-slate-800/90 rounded-2xl space-y-2"
                         >
+                          <CornerCrosshairs />
                           <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
                             <span>{cert.subtitle}</span>
                             <span className="font-mono tabular-nums">{cert.period}</span>
@@ -908,7 +1084,7 @@ export function PortfolioView({
                             {cert.title}
                           </h4>
                           {cert.location && (
-                            <p className="font-mono text-xs text-blue-700 dark:text-blue-400">{cert.location}</p>
+                            <p className="font-mono text-xs text-blue-700 dark:text-lime-400">{cert.location}</p>
                           )}
                           {cert.details && (
                             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{cert.details}</p>
@@ -927,10 +1103,13 @@ export function PortfolioView({
 
               {trainings.length > 0 && (
                 <div className="lg:col-span-7">
-                  <h2 className="font-display text-2xl font-bold text-slate-900 dark:text-white tracking-tight mb-4">
-                    {t.sections.trainingsHeading}
-                  </h2>
-                  <div className="divide-y divide-slate-200 dark:divide-slate-800 border-y border-slate-200 dark:border-slate-800">
+                  <ScrambleRevealText
+                    as="h2"
+                    text={t.sections.trainingsHeading}
+                    enableParticles
+                    className="font-display text-2xl font-bold text-slate-900 dark:text-white tracking-tight mb-4"
+                  />
+                  <div className="divide-y divide-slate-200 dark:divide-slate-800/90 border-y border-slate-200 dark:border-slate-800/90">
                     {trainings.map((trn) => (
                       <div key={trn.id} className="py-5 space-y-3">
                         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
@@ -943,7 +1122,7 @@ export function PortfolioView({
                               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">{trn.details}</p>
                             )}
                           </div>
-                          <span className="font-mono text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
+                          <span className="font-mono text-xs text-blue-700 dark:text-lime-400 whitespace-nowrap shrink-0 tabular-nums">
                             {trn.period}
                           </span>
                         </div>
@@ -963,11 +1142,25 @@ export function PortfolioView({
 
         {/* Skills & Languages */}
         <section id="keahlian" className="max-w-6xl mx-auto px-4 sm:px-6 py-16 sm:py-20">
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+          <motion.div
+            initial={{ opacity: 0, y: 14 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.08 }}
+            transition={{ duration: 0.4, ease: EASE_CURVE }}
+            className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10"
+          >
             <div>
-              <h2 className="font-display text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
-                {t.sections.skillsHeading}
-              </h2>
+              <ScrambleRevealText
+                as="p"
+                text={`[04] · ${t.nav.skills}`}
+                className="font-mono text-xs text-blue-700 dark:text-lime-400 mb-2 tabular-nums"
+              />
+              <ScrambleRevealText
+                as="h2"
+                text={t.sections.skillsHeading}
+                enableParticles
+                className="font-display text-3xl font-bold text-slate-900 dark:text-white tracking-tight"
+              />
               {profile.skillsSubtitle && (
                 <p className="text-sm text-slate-600 dark:text-slate-300 mt-2">
                   {profile.skillsSubtitle}
@@ -982,22 +1175,26 @@ export function PortfolioView({
                 {profile.languagesText}
               </div>
             )}
-          </div>
+          </motion.div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {skillGroups.map((sg) => {
+            {skillGroups.map((sg, idx) => {
               const formattedSkills = sg.details
                 .split(/\n|,|·/)
                 .map((s) => s.trim())
                 .filter(Boolean)
                 .join(' · ');
               return (
-                <div
+                <motion.div
                   key={sg.id}
-                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-3"
+                  initial={{ opacity: 0, y: 14 }}
+                  whileInView={{ opacity: 1, y: 0 }}
+                  viewport={{ once: true, amount: 0.08 }}
+                  transition={{ duration: 0.36, delay: idx * 0.04, ease: EASE_CURVE }}
+                  className="group relative bg-white/85 dark:bg-[#0b1020]/90 backdrop-blur-sm border border-slate-200 dark:border-slate-800/90 hover:border-blue-500/60 dark:hover:border-lime-400/50 rounded-2xl p-6 space-y-3 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white">
+                    <h3 className="font-display text-base font-semibold text-slate-900 dark:text-white group-hover:text-blue-700 dark:group-hover:text-lime-400 transition-colors">
                       {sg.title}
                     </h3>
                     {sg.period && sg.period !== '-' && (
@@ -1007,19 +1204,45 @@ export function PortfolioView({
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     {formattedSkills}
                   </p>
-                </div>
+                </motion.div>
               );
             })}
           </div>
         </section>
 
-        {/* Contact Section */}
-        <section id="kontak" className="border-t border-slate-200 dark:border-slate-800 bg-slate-900 dark:bg-slate-950 text-white py-16 sm:py-20">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+        {/* Contact Section: Dataverse Cosmos Showcase */}
+        <section
+          id="kontak"
+          className="relative overflow-hidden border-t border-slate-200 dark:border-slate-800 bg-[#070b17] dark:bg-[#040710] text-white py-16 sm:py-20"
+        >
+          {/* Ambient Orbital Arc behind Contact */}
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 600 300"
+            className="pointer-events-none absolute -right-24 top-1/2 -translate-y-1/2 w-[520px] h-[260px] text-blue-500/15 dark:text-lime-400/12"
+            fill="none"
+          >
+            <circle cx="420" cy="150" r="210" stroke="currentColor" strokeWidth="1" strokeDasharray="5 7" />
+            <circle cx="420" cy="150" r="145" stroke="currentColor" strokeWidth="0.75" />
+          </svg>
+
+          <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-7 space-y-4">
-              <h2 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-balance">
-                {profile.contactHeading}
-              </h2>
+              <ScrambleRevealText
+                as="p"
+                text="[05] · CONTACT"
+                particleTone="light"
+                scrambledClassName="text-slate-500/70"
+                className="font-mono text-xs text-lime-400 tabular-nums"
+              />
+              <ScrambleRevealText
+                as="h2"
+                text={profile.contactHeading}
+                enableParticles
+                particleTone="light"
+                scrambledClassName="text-slate-500/70"
+                className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-balance"
+              />
               {profile.contactDescription && (
                 <p className="text-sm sm:text-base text-slate-300 max-w-xl leading-relaxed">
                   {profile.contactDescription}
@@ -1030,27 +1253,27 @@ export function PortfolioView({
             <div className="lg:col-span-5 space-y-3">
               <a
                 href={`mailto:${profile.publicEmail}`}
-                className="flex items-center justify-between p-4 rounded-xl bg-slate-800/80 border border-slate-700 hover:border-blue-500 transition-colors"
+                className="flex items-center justify-between p-4 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-lime-400/70 transition-colors group"
               >
                 <span className="flex items-center gap-3 text-sm">
-                  <Mail className="w-4 h-4 text-blue-400" aria-hidden="true" />
+                  <Mail className="w-4 h-4 text-lime-400" aria-hidden="true" />
                   <span>{profile.publicEmail}</span>
                 </span>
-                <ArrowUpRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-lime-400 transition-colors" aria-hidden="true" />
               </a>
               <a
                 href={profile.linkedinUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-between p-4 rounded-xl bg-slate-800/80 border border-slate-700 hover:border-blue-500 transition-colors"
+                className="flex items-center justify-between p-4 rounded-xl bg-slate-900/80 border border-slate-800 hover:border-lime-400/70 transition-colors group"
               >
                 <span className="flex items-center gap-3 text-sm">
-                  <ArrowUpRight className="w-4 h-4 text-blue-400" aria-hidden="true" />
+                  <ArrowUpRight className="w-4 h-4 text-lime-400" aria-hidden="true" />
                   <span>{linkedinLabel}</span>
                 </span>
-                <ArrowUpRight className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-lime-400 transition-colors" aria-hidden="true" />
               </a>
-              <div className="flex items-center justify-between p-4 rounded-xl bg-slate-800/40 border border-slate-800 text-sm text-slate-300">
+              <div className="flex items-center justify-between p-4 rounded-xl bg-slate-900/40 border border-slate-800/70 text-sm text-slate-300">
                 <span className="flex items-center gap-3">
                   <Phone className="w-4 h-4 text-blue-400" aria-hidden="true" />
                   <span className="font-mono tabular-nums">{profile.phoneDisplay}</span>
@@ -1063,7 +1286,7 @@ export function PortfolioView({
       </main>
 
       {/* Clean Footer */}
-      <footer className="bg-slate-950 text-slate-400 py-6 border-t border-slate-800">
+      <footer className="relative z-10 bg-[#040710] text-slate-400 py-6 border-t border-slate-800/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
           <p>© {new Date().getFullYear()} {profile.fullName}. {t.footer.storedInCloud}</p>
           <div className="flex flex-wrap items-center gap-5">
@@ -1076,7 +1299,7 @@ export function PortfolioView({
                 type="button"
                 onClick={() => onChangeLang('id')}
                 className={`cursor-pointer transition-colors ${
-                  lang === 'id' ? 'text-white font-semibold' : 'hover:text-slate-200'
+                  lang === 'id' ? 'text-lime-400 font-semibold' : 'hover:text-slate-200'
                 }`}
               >
                 ID
@@ -1086,7 +1309,7 @@ export function PortfolioView({
                 type="button"
                 onClick={() => onChangeLang('en')}
                 className={`cursor-pointer transition-colors ${
-                  lang === 'en' ? 'text-white font-semibold' : 'hover:text-slate-200'
+                  lang === 'en' ? 'text-lime-400 font-semibold' : 'hover:text-slate-200'
                 }`}
               >
                 EN
@@ -1112,7 +1335,7 @@ export function PortfolioView({
             <button
               type="button"
               onClick={handleDownloadAtsCv}
-              className="hover:text-white transition-colors cursor-pointer"
+              className="hover:text-lime-400 transition-colors cursor-pointer"
             >
               {t.footer.downloadAtsCv}
             </button>
@@ -1127,7 +1350,7 @@ export function PortfolioView({
             <button
               type="button"
               onClick={onNavigateAdmin}
-              className="inline-flex items-center gap-1.5 hover:text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 hover:text-lime-400 transition-colors cursor-pointer"
             >
               <Lock className="w-3 h-3" aria-hidden="true" />
               <span>{t.footer.adminPanel}</span>
