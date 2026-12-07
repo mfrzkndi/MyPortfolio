@@ -468,83 +468,11 @@ export function PortfolioView({
               transition={{ duration: 0.55, delay: 0.08, ease: EASE_CURVE }}
               className="lg:col-span-5"
             >
-              {hasAvatar ? (
-                <div className="relative flex flex-col items-center justify-end pt-4 pb-2">
-                  {/* Rotating Dataverse Orbital Rings & Studio Radial Glow */}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 flex items-center justify-center"
-                  >
-                    <div className="w-72 h-72 sm:w-80 sm:h-80 rounded-full bg-gradient-to-tr from-blue-600/18 via-sky-400/10 to-lime-400/18 dark:from-blue-500/20 dark:via-cyan-400/10 dark:to-lime-400/15 blur-2xl" />
+              <div className="relative p-5 sm:p-6 rounded-2xl border border-slate-200/80 dark:border-slate-800/90 bg-white/70 dark:bg-[#0b1020]/75 backdrop-blur-md">
+                <CornerCrosshairs />
 
-                    {/* Outer slow clockwise orbit */}
-                    <svg
-                      viewBox="0 0 380 380"
-                      className="animate-orbit-cw absolute w-72 h-72 sm:w-[360px] sm:h-[360px] text-blue-600/35 dark:text-lime-400/35"
-                      fill="none"
-                    >
-                      <circle
-                        cx="190"
-                        cy="190"
-                        r="176"
-                        stroke="currentColor"
-                        strokeWidth="1"
-                        strokeDasharray="6 8"
-                      />
-                      <rect x="187" y="11" width="6" height="6" transform="rotate(45 190 14)" fill="currentColor" />
-                      <rect x="363" y="187" width="6" height="6" transform="rotate(45 366 190)" stroke="currentColor" strokeWidth="1.2" />
-                    </svg>
-
-                    {/* Inner counter-clockwise precision vector ring */}
-                    <svg
-                      viewBox="0 0 320 320"
-                      className="animate-orbit-ccw absolute w-60 h-60 sm:w-[290px] sm:h-[290px] text-slate-400/50 dark:text-slate-600/70"
-                      fill="none"
-                    >
-                      <circle
-                        cx="160"
-                        cy="160"
-                        r="142"
-                        stroke="currentColor"
-                        strokeWidth="0.75"
-                        strokeDasharray="2 10"
-                      />
-                      <path d="M160 12V24M160 296V308M12 160H24M296 160H308" stroke="currentColor" strokeWidth="1.25" />
-                    </svg>
-                  </div>
-
-                  {/* Background-Free Cutout Portrait */}
-                  <div className="relative z-10 w-full max-w-[340px] h-[340px] sm:h-[390px] flex items-end justify-center animate-float-drift">
-                    <MediaPreview
-                      url={profile.avatarUrl}
-                      alt={profile.fullName}
-                      objectFit="contain"
-                      className="w-full h-full drop-shadow-[0_22px_36px_rgba(15,23,42,0.2)] dark:drop-shadow-[0_26px_46px_rgba(0,0,0,0.85)] transition-transform duration-500 hover:scale-[1.02]"
-                    />
-                  </div>
-
-                  {/* Horizon Registration Line & Unboxed Architectural Caption */}
-                  <div className="relative z-10 w-full max-w-sm border-t border-slate-300/80 dark:border-slate-700/80 pt-3.5 mt-1 flex items-center justify-between gap-4">
-                    <div>
-                      <p className="font-display text-base font-semibold text-slate-900 dark:text-white leading-tight">
-                        {profile.fullName}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        {profile.heroFocusValue || profile.roleTitle}
-                      </p>
-                    </div>
-                    {profile.heroBadgeValue && (
-                      <span className="font-mono text-xs text-blue-700 dark:text-lime-400 tabular-nums shrink-0">
-                        {profile.heroBadgeValue}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="relative p-6 sm:p-7 rounded-2xl border border-slate-200/80 dark:border-slate-800/90 bg-white/65 dark:bg-[#0b1020]/70 backdrop-blur-md">
-                  <CornerCrosshairs />
-
-                  {/* Subtle rotating orbital SVG behind header */}
+                {/* Subtle rotating orbital SVG behind header when no photo banner is present */}
+                {!hasAvatar && (
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute -top-4 -right-4 w-44 h-44 opacity-45 dark:opacity-35"
@@ -554,74 +482,111 @@ export function PortfolioView({
                       <circle cx="90" cy="90" r="52" stroke="currentColor" strokeWidth="0.6" />
                     </svg>
                   </div>
+                )}
 
-                  <div className="relative flex items-start justify-between gap-4 pb-6">
-                    <div>
-                      <p className="font-mono text-[11px] text-blue-700 dark:text-lime-400 mb-1.5">
-                        {t.hero.profileLabel}
-                      </p>
-                      <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-                        {profile.fullName}
-                      </h2>
-                      {profile.heroOrgLabel && (
-                        <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-                          {profile.heroOrgLabel}
-                        </p>
-                      )}
+                {hasAvatar && (
+                  <div className="relative mb-5 rounded-xl overflow-hidden border border-slate-200/80 dark:border-slate-800/90 bg-gradient-to-b from-slate-100 via-slate-50 to-slate-200/60 dark:from-[#0e172e] dark:via-[#090f20] dark:to-[#050811]">
+                    {/* Dataverse orbital glow & reticle behind portrait */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-70"
+                    >
+                      <div className="w-56 h-56 rounded-full bg-gradient-to-tr from-blue-600/18 via-sky-400/10 to-lime-400/18 dark:from-blue-500/20 dark:via-cyan-400/10 dark:to-lime-400/15 blur-2xl" />
+                      <svg
+                        viewBox="0 0 240 240"
+                        className="animate-orbit-cw w-56 h-56 text-blue-600/25 dark:text-lime-400/25"
+                        fill="none"
+                      >
+                        <circle cx="120" cy="120" r="106" stroke="currentColor" strokeWidth="0.9" strokeDasharray="5 7" />
+                        <circle cx="120" cy="120" r="82" stroke="currentColor" strokeWidth="0.6" strokeDasharray="2 8" />
+                      </svg>
                     </div>
+
+                    <div className="relative z-10 w-full h-60 sm:h-64">
+                      <MediaPreview
+                        url={profile.avatarUrl}
+                        alt={profile.fullName}
+                        objectFit="cover"
+                        objectPosition="top"
+                        className="w-full h-full transition-transform duration-500 hover:scale-[1.02]"
+                      />
+                    </div>
+
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-slate-900/15 dark:from-[#0b1020]/70 to-transparent z-20"
+                    />
+                  </div>
+                )}
+
+                <div className={`relative flex items-start justify-between gap-4 ${hasAvatar ? 'pb-4' : 'pb-6'}`}>
+                  <div>
+                    <p className="font-mono text-[11px] text-blue-700 dark:text-lime-400 mb-1.5">
+                      {t.hero.profileLabel}
+                    </p>
+                    <h2 className="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                      {profile.fullName}
+                    </h2>
+                    {profile.heroOrgLabel && (
+                      <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
+                        {profile.heroOrgLabel}
+                      </p>
+                    )}
+                  </div>
+                  {!hasAvatar && (
                     <div className="w-13 h-13 rounded-full border border-blue-600/30 dark:border-lime-400/40 bg-white/80 dark:bg-slate-950/90 flex items-center justify-center font-display text-base font-bold text-blue-700 dark:text-lime-400 shrink-0">
                       {initials}
                     </div>
-                  </div>
-
-                  <div className="relative space-y-3 border-y border-slate-200 dark:border-slate-800 py-5">
-                    {profile.heroFocusValue && (
-                      <div className="flex items-center justify-between text-xs gap-4">
-                        <span className="text-slate-500 dark:text-slate-400">{t.hero.focus}</span>
-                        <span className="text-slate-900 dark:text-slate-100 font-medium text-right">
-                          {profile.heroFocusValue}
-                        </span>
-                      </div>
-                    )}
-                    {profile.heroEducationValue && (
-                      <div className="flex items-center justify-between text-xs gap-4">
-                        <span className="text-slate-500 dark:text-slate-400">{t.hero.education}</span>
-                        <span className="text-slate-900 dark:text-slate-100 font-medium text-right">
-                          {profile.heroEducationValue}
-                        </span>
-                      </div>
-                    )}
-                    {profile.heroCertValue && (
-                      <div className="flex items-center justify-between text-xs gap-4">
-                        <span className="text-slate-500 dark:text-slate-400">{t.hero.certification}</span>
-                        <span className="text-slate-900 dark:text-slate-100 font-medium text-right">
-                          {profile.heroCertValue}
-                        </span>
-                      </div>
-                    )}
-                    {profile.heroStackValue && (
-                      <div className="flex items-center justify-between text-xs gap-4">
-                        <span className="text-slate-500 dark:text-slate-400">{t.hero.coreStack}</span>
-                        <span className="font-mono text-blue-700 dark:text-lime-400 text-right">
-                          {profile.heroStackValue}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="relative pt-4 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                    <span className="flex items-center gap-1.5">
-                      <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-lime-400" aria-hidden="true" />
-                      <span>{profile.location}</span>
-                    </span>
-                    {profile.heroBadgeValue && (
-                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                        {profile.heroBadgeValue}
-                      </span>
-                    )}
-                  </div>
+                  )}
                 </div>
-              )}
+
+                <div className={`relative border-y border-slate-200 dark:border-slate-800 ${hasAvatar ? 'space-y-2.5 py-4' : 'space-y-3 py-5'}`}>
+                  {profile.heroFocusValue && (
+                    <div className="flex items-center justify-between text-xs gap-4">
+                      <span className="text-slate-500 dark:text-slate-400">{t.hero.focus}</span>
+                      <span className="text-slate-900 dark:text-slate-100 font-medium text-right">
+                        {profile.heroFocusValue}
+                      </span>
+                    </div>
+                  )}
+                  {profile.heroEducationValue && (
+                    <div className="flex items-center justify-between text-xs gap-4">
+                      <span className="text-slate-500 dark:text-slate-400">{t.hero.education}</span>
+                      <span className="text-slate-900 dark:text-slate-100 font-medium text-right">
+                        {profile.heroEducationValue}
+                      </span>
+                    </div>
+                  )}
+                  {profile.heroCertValue && (
+                    <div className="flex items-center justify-between text-xs gap-4">
+                      <span className="text-slate-500 dark:text-slate-400">{t.hero.certification}</span>
+                      <span className="text-slate-900 dark:text-slate-100 font-medium text-right">
+                        {profile.heroCertValue}
+                      </span>
+                    </div>
+                  )}
+                  {profile.heroStackValue && (
+                    <div className="flex items-center justify-between text-xs gap-4">
+                      <span className="text-slate-500 dark:text-slate-400">{t.hero.coreStack}</span>
+                      <span className="font-mono text-blue-700 dark:text-lime-400 text-right">
+                        {profile.heroStackValue}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="relative pt-4 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                  <span className="flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-blue-600 dark:text-lime-400" aria-hidden="true" />
+                    <span>{profile.location}</span>
+                  </span>
+                  {profile.heroBadgeValue && (
+                    <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                      {profile.heroBadgeValue}
+                    </span>
+                  )}
+                </div>
+              </div>
             </motion.div>
           </div>
 

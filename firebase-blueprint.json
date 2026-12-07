@@ -214,7 +214,11 @@
         "publicEmail": { "type": "string", "maxLength": 140 },
         "phoneDisplay": { "type": "string", "maxLength": 40 },
         "linkedinUrl": { "type": "string", "maxLength": 300 },
-        "avatarUrl": { "type": "string", "maxLength": 1200 },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 350000,
+          "description": "Profile hero photo URL (HTTPS URL, Firebase Storage URL, or compressed data:image URI)."
+        },
         "cvUrl": { "type": "string", "maxLength": 1200 },
         "heroOrgLabel": { "type": "string", "maxLength": 140 },
         "heroFocusValue": { "type": "string", "maxLength": 100 },

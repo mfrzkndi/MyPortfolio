@@ -70,7 +70,7 @@ export const SCHEMA_LIMITS = {
     publicEmailMax: 140,
     phoneDisplayMax: 40,
     linkedinUrlMax: 300,
-    avatarUrlMax: 1200,
+    avatarUrlMax: 350000,
     cvUrlMax: 1200,
     heroOrgMax: 140,
     heroFieldMax: 100,
@@ -226,6 +226,9 @@ export function validateSiteProfileInput(input: SiteProfile): string | null {
   }
   if (input.marqueeItems.length > SCHEMA_LIMITS.siteProfile.marqueeMaxCount) {
     return `Maksimal ${SCHEMA_LIMITS.siteProfile.marqueeMaxCount} teks berjalan.`;
+  }
+  if (input.avatarUrl.length > SCHEMA_LIMITS.siteProfile.avatarUrlMax) {
+    return `Ukuran foto profil terlalu besar (maksimal ${SCHEMA_LIMITS.siteProfile.avatarUrlMax} karakter).`;
   }
   return null;
 }

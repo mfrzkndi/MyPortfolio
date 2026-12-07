@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Film, ImageOff } from 'lucide-react';
 import { parseMediaUrl } from '../utils/media';
 
@@ -8,6 +8,7 @@ interface MediaPreviewProps {
   className?: string;
   compact?: boolean;
   objectFit?: 'cover' | 'contain';
+  objectPosition?: 'center' | 'top' | 'bottom';
 }
 
 export function MediaPreview({
@@ -16,9 +17,14 @@ export function MediaPreview({
   className = 'w-full h-full',
   compact = false,
   objectFit = 'cover',
+  objectPosition = 'center',
 }: MediaPreviewProps) {
   const [imgError, setImgError] = useState(false);
   const parsed = parseMediaUrl(url);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [url]);
 
   if (!url || parsed.kind === 'unknown') {
     return null;
@@ -72,13 +78,25 @@ export function MediaPreview({
     );
   }
 
+  const posClass =
+    objectPosition === 'top'
+      ? 'object-top'
+      : objectPosition === 'bottom'
+        ? 'object-bottom'
+        : 'object-center';
+
+  const fitClass =
+    objectFit === 'contain'
+      ? `object-contain ${objectPosition === 'center' ? 'object-bottom' : posClass}`
+      : `object-cover ${posClass}`;
+
   return (
     <img
       src={parsed.src}
       alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setImgError(true)}
-      className={`${className} ${objectFit === 'contain' ? 'object-contain object-bottom' : 'object-cover'}`}
+      className={`${className} ${fitClass}`}
       loading="lazy"
     />
   );

@@ -127,9 +127,34 @@ export async function uploadMediaFile(
 
   return new Promise((resolve, reject) => {
     const task = uploadBytesResumable(storageRef, file);
+    let settled = false;
+    let lastTransferred = -1;
+
+    let stallTimer: ReturnType<typeof setTimeout> | null = null;
+    const resetStallTimer = (ms: number) => {
+      if (stallTimer) clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        try {
+          task.cancel();
+        } catch {
+          // Ignore cancel error
+        }
+        reject(new Error('Koneksi Firebase Storage tidak merespons (timeout).'));
+      }, ms);
+    };
+
+    resetStallTimer(4500);
+
     task.on(
       'state_changed',
       (snapshot) => {
+        if (settled) return;
+        if (snapshot.bytesTransferred > lastTransferred) {
+          lastTransferred = snapshot.bytesTransferred;
+          resetStallTimer(15000);
+        }
         if (snapshot.totalBytes > 0 && onProgress) {
           onProgress(
             Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100),
@@ -137,9 +162,15 @@ export async function uploadMediaFile(
         }
       },
       (error) => {
+        if (settled) return;
+        settled = true;
+        if (stallTimer) clearTimeout(stallTimer);
         reject(error);
       },
       async () => {
+        if (settled) return;
+        settled = true;
+        if (stallTimer) clearTimeout(stallTimer);
         try {
           const url = await getDownloadURL(task.snapshot.ref);
           resolve(url);

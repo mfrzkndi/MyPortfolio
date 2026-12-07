@@ -143,7 +143,7 @@ service cloud.firestore {
         && data.publicEmail is string && data.publicEmail.size() <= 140
         && data.phoneDisplay is string && data.phoneDisplay.size() <= 40
         && data.linkedinUrl is string && data.linkedinUrl.size() <= 300
-        && data.avatarUrl is string && data.avatarUrl.size() <= 1200
+        && data.avatarUrl is string && data.avatarUrl.size() <= 350000
         && (!('cvUrl' in data) || (data.cvUrl is string && data.cvUrl.size() <= 1200))
         && (!('heroOrgLabel' in data) || (data.heroOrgLabel is string && data.heroOrgLabel.size() <= 140))
         && (!('heroFocusValue' in data) || (data.heroFocusValue is string && data.heroFocusValue.size() <= 100))

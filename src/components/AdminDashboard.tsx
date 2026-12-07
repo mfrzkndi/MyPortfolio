@@ -57,7 +57,7 @@ import {
 } from '../types/portfolio';
 import { DEFAULT_SITE_PROFILE } from '../data/defaultPortfolio';
 import { generateAtsCvPdf } from '../utils/atsPdfGenerator';
-import { removeSolidBackgroundToPng } from '../utils/cutout';
+import { compressImageToDataUrl, removeSolidBackgroundToPng } from '../utils/cutout';
 import { MediaPreview } from './MediaPreview';
 
 interface AdminDashboardProps {
@@ -164,7 +164,7 @@ export function AdminDashboard({
   // Upload & Cutout State
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [uploadTarget, setUploadTarget] = useState<string>('');
-  const [autoCutoutAvatar, setAutoCutoutAvatar] = useState(true);
+  const [autoCutoutAvatar, setAutoCutoutAvatar] = useState(false);
   const [cutoutDownloadUrl, setCutoutDownloadUrl] = useState<string | null>(null);
 
   // Section Form Modal State
@@ -263,6 +263,31 @@ export function AdminDashboard({
     setSectionList([]);
   };
 
+  const handleRemoveHeroAvatar = async () => {
+    if (cutoutDownloadUrl) {
+      URL.revokeObjectURL(cutoutDownloadUrl);
+      setCutoutDownloadUrl(null);
+    }
+    const nextProfile: SiteProfile = { ...siteProfile, avatarUrl: '' };
+    setSiteProfile(nextProfile);
+    if (!validateSiteProfileInput(nextProfile)) {
+      try {
+        await saveSiteProfile(nextProfile);
+        setHasCloudProfile(true);
+        await onDataChanged();
+        setStatusMessage({
+          type: 'success',
+          text: 'Foto profil Hero berhasil dihapus dari halaman utama.',
+        });
+      } catch {
+        setStatusMessage({
+          type: 'success',
+          text: 'Foto dihapus dari pratinjau. Klik "Simpan Semua Perubahan" untuk memperbarui cloud.',
+        });
+      }
+    }
+  };
+
   const handleFileUpload = async (
     e: ChangeEvent<HTMLInputElement>,
     folder: 'images' | 'videos',
@@ -277,21 +302,50 @@ export function AdminDashboard({
     setUploadPercent(0);
 
     let fileToUpload = rawFile;
-    let generatedCutoutUrl: string | null = null;
 
     try {
-      if (target === 'avatar' && autoCutoutAvatar && rawFile.type !== 'image/png') {
-        const result = await removeSolidBackgroundToPng(rawFile);
-        fileToUpload = result.file;
-        generatedCutoutUrl = result.previewUrl;
-        if (cutoutDownloadUrl) URL.revokeObjectURL(cutoutDownloadUrl);
-        setCutoutDownloadUrl(result.previewUrl);
-      } else if (target === 'avatar' && autoCutoutAvatar) {
-        const result = await removeSolidBackgroundToPng(rawFile);
-        fileToUpload = result.file;
-        generatedCutoutUrl = result.previewUrl;
-        if (cutoutDownloadUrl) URL.revokeObjectURL(cutoutDownloadUrl);
-        setCutoutDownloadUrl(result.previewUrl);
+      if (target === 'avatar') {
+        if (cutoutDownloadUrl) {
+          URL.revokeObjectURL(cutoutDownloadUrl);
+          setCutoutDownloadUrl(null);
+        }
+        if (autoCutoutAvatar) {
+          const result = await removeSolidBackgroundToPng(rawFile);
+          fileToUpload = result.file;
+          setCutoutDownloadUrl(result.previewUrl);
+        }
+
+        let resolvedUrl = '';
+        try {
+          resolvedUrl = await uploadMediaFile(fileToUpload, folder, (pct) =>
+            setUploadPercent(pct),
+          );
+        } catch {
+          // If Firebase Storage is not provisioned/active, compress cleanly and persist directly in Firestore
+          setUploadPercent(85);
+          resolvedUrl = await compressImageToDataUrl(fileToUpload, 280000);
+        }
+
+        const nextProfile: SiteProfile = { ...siteProfile, avatarUrl: resolvedUrl };
+        setSiteProfile(nextProfile);
+
+        const validationError = validateSiteProfileInput(nextProfile);
+        if (!validationError) {
+          await saveSiteProfile(nextProfile);
+          setHasCloudProfile(true);
+          await loadAdminData();
+          await onDataChanged();
+          setStatusMessage({
+            type: 'success',
+            text: `Foto "${rawFile.name}" berhasil diunggah dan langsung ditampilkan pada bagian Professional Profile Hero.`,
+          });
+        } else {
+          setStatusMessage({
+            type: 'success',
+            text: `Foto "${rawFile.name}" siap dipasang. Lengkapi kolom profil yang wajib diisi lalu klik "Simpan Semua Perubahan".`,
+          });
+        }
+        return;
       }
 
       const url = await uploadMediaFile(fileToUpload, folder, (pct) => setUploadPercent(pct));
@@ -304,8 +358,6 @@ export function AdminDashboard({
           ...prev,
           galleryUrls: [...prev.galleryUrls, url].slice(0, 8),
         }));
-      } else if (target === 'avatar') {
-        setSiteProfile((prev) => ({ ...prev, avatarUrl: url }));
       } else if (target === 'sectionMedia') {
         setSectionForm((prev) => ({ ...prev, mediaUrl: url }));
       }
@@ -317,9 +369,7 @@ export function AdminDashboard({
       const msg = err instanceof Error ? err.message : String(err);
       setStatusMessage({
         type: 'error',
-        text: generatedCutoutUrl
-          ? `Firebase Storage belum aktif (${msg}). Foto tanpa latar belakang berhasil diproses di bawah — klik "Unduh PNG Transparan", lalu simpan di folder public/ atau host gambar dan tempel URL-nya.`
-          : `Unggahan gagal (${msg}). Jika Firebase Storage belum diaktifkan di Firebase Console, Anda tetap dapat menempelkan URL foto atau video (YouTube, Google Drive, atau URL gambar langsung).`,
+        text: `Unggahan gagal (${msg}). Jika Firebase Storage belum diaktifkan di Firebase Console, Anda tetap dapat menempelkan URL foto atau video (YouTube, Google Drive, atau URL gambar langsung).`,
       });
     } finally {
       setUploadPercent(null);
@@ -1352,11 +1402,11 @@ export function AdminDashboard({
                   />
                 </label>
 
-                {/* Hero Background-Free Profile Photo Controls */}
+                {/* Hero Professional Profile Photo Controls */}
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                      Foto Profil Hero (PNG Transparan / Tanpa Latar Belakang)
+                      Foto Profil Hero (Bagian Professional Profile)
                     </span>
                     <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
                       <input
@@ -1366,20 +1416,36 @@ export function AdminDashboard({
                         className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600"
                       />
                       <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
-                      <span>Hapus Latar Polos Otomatis saat Unggah</span>
+                      <span>Hapus Latar Polos Otomatis (Opsional)</span>
                     </label>
                   </div>
 
                   <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="url"
-                      placeholder="Tempel URL foto PNG transparan (https://...)"
-                      value={siteProfile.avatarUrl}
-                      onChange={(e) =>
-                        setSiteProfile({ ...siteProfile, avatarUrl: e.target.value })
-                      }
-                      className="flex-1 px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-                    />
+                    {siteProfile.avatarUrl.startsWith('data:image/') ? (
+                      <div className="flex-1 flex items-center justify-between gap-3 px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800/70 rounded-xl text-xs text-emerald-700 dark:text-emerald-300">
+                        <span className="inline-flex items-center gap-2 font-medium">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                          Foto terunggah langsung & siap tampil di Professional Profile Hero
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSiteProfile({ ...siteProfile, avatarUrl: '' })}
+                          className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline shrink-0 cursor-pointer"
+                        >
+                          Pakai URL
+                        </button>
+                      </div>
+                    ) : (
+                      <input
+                        type="text"
+                        placeholder="Atau tempel URL foto profil (https://...)"
+                        value={siteProfile.avatarUrl}
+                        onChange={(e) =>
+                          setSiteProfile({ ...siteProfile, avatarUrl: e.target.value })
+                        }
+                        className="flex-1 px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    )}
                     <label className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shrink-0">
                       <Upload className="w-4 h-4" aria-hidden="true" />
                       <span>
@@ -1398,17 +1464,18 @@ export function AdminDashboard({
 
                   {(cutoutDownloadUrl || siteProfile.avatarUrl.trim()) && (
                     <div className="flex flex-col sm:flex-row items-center gap-4 pt-2">
-                      <div className="w-28 h-28 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] dark:bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:10px_10px] flex items-end justify-center shrink-0">
+                      <div className="w-28 h-28 rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-100 dark:bg-slate-900 flex items-center justify-center shrink-0">
                         <MediaPreview
-                          url={cutoutDownloadUrl || siteProfile.avatarUrl}
-                          alt="Preview Foto Tanpa Latar"
-                          objectFit="contain"
+                          url={siteProfile.avatarUrl.trim() || cutoutDownloadUrl || ''}
+                          alt="Pratinjau Foto Profil Hero"
+                          objectFit="cover"
+                          objectPosition="top"
                           className="w-full h-full"
                         />
                       </div>
                       <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
                         <p>
-                          Pratinjau pada kanvas transparan. Di halaman utama, foto akan tampil langsung menyatu di atas kanvas terang maupun gelap tanpa kotak latar.
+                          Pratinjau foto profil. Foto akan langsung tampil di kartu <strong>Professional Profile</strong> pada bagian Hero halaman utama portofolio.
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
                           {cutoutDownloadUrl && (
@@ -1424,7 +1491,7 @@ export function AdminDashboard({
                           {siteProfile.avatarUrl.trim() && (
                             <button
                               type="button"
-                              onClick={() => setSiteProfile({ ...siteProfile, avatarUrl: '' })}
+                              onClick={() => void handleRemoveHeroAvatar()}
                               className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                             >
                               Hapus Foto Hero
