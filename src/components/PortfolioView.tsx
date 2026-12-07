@@ -75,8 +75,13 @@ export function PortfolioView({
   onNavigateAdmin,
 }: PortfolioViewProps) {
   const [selectedCategory, setSelectedCategory] = useState<FilterOption>('ALL');
-  const [activeProject, setActiveProject] = useState<PortfolioItem | null>(null);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const activeProject = useMemo(
+    () => items.find((item) => item.id === activeProjectId) ?? null,
+    [activeProjectId, items],
+  );
 
   const t = UI_TEXT[lang];
 
@@ -782,8 +787,8 @@ export function PortfolioView({
                       : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  {cat}
-                </button>
+                    {t.portfolio.categories[cat] ?? cat}
+                  </button>
               ))}
             </div>
           </motion.div>
@@ -832,7 +837,7 @@ export function PortfolioView({
 
                     <button
                       type="button"
-                      onClick={() => setActiveProject(item)}
+                      onClick={() => setActiveProjectId(item.id)}
                       className="text-left flex flex-col flex-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
                     >
                       <div className="w-full aspect-[16/10] bg-slate-100 dark:bg-[#070b17] overflow-hidden relative border-b border-slate-200/70 dark:border-slate-800/80">
@@ -866,7 +871,9 @@ export function PortfolioView({
                               <span className="font-mono tabular-nums mr-1.5 text-slate-400 dark:text-slate-500">
                                 [{indexCode}]
                               </span>
-                              <span className="font-medium text-blue-700 dark:text-lime-400">{item.category}</span>
+                              <span className="font-medium text-blue-700 dark:text-lime-400">
+                                {t.portfolio.categories[item.category] ?? item.category}
+                              </span>
                               <span className="mx-1.5" aria-hidden="true">·</span>
                               <span className="font-mono tabular-nums">{item.period}</span>
                             </span>
@@ -1233,7 +1240,7 @@ export function PortfolioView({
             <div className="lg:col-span-7 space-y-4">
               <ScrambleRevealText
                 as="p"
-                text="[05] · CONTACT"
+                text={lang === 'id' ? '[05] · KONTAK' : '[05] · CONTACT'}
                 particleTone="light"
                 scrambledClassName="text-slate-500/70"
                 className="font-mono text-xs text-lime-400 tabular-nums"
@@ -1347,7 +1354,7 @@ export function PortfolioView({
         </div>
       </footer>
 
-      <ProjectLightbox item={activeProject} lang={lang} onClose={() => setActiveProject(null)} />
+      <ProjectLightbox item={activeProject} lang={lang} onClose={() => setActiveProjectId(null)} />
     </div>
   );
 }

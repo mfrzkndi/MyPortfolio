@@ -8,19 +8,18 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import { AdminDashboard } from './components/AdminDashboard';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PortfolioView } from './components/PortfolioView';
-import {
-  DEFAULT_PORTFOLIO_ITEMS,
-  DEFAULT_PROFILE_SECTIONS,
-  DEFAULT_SITE_PROFILE,
-} from './data/defaultPortfolio';
 import { auth, checkIsAdmin } from './firebase';
 import {
-  DEFAULT_PORTFOLIO_ITEMS_EN,
-  DEFAULT_PROFILE_SECTIONS_EN,
-  DEFAULT_SITE_PROFILE_EN,
-  type Language,
-  type ThemeMode,
-} from './i18n/translations';
+  getTranslationCacheSnapshot,
+  translateDynamicText,
+} from './i18n/autoTranslate';
+import {
+  collectPendingTranslationTexts,
+  resolvePortfolioItemsForLanguage,
+  resolveProfileForLanguage,
+  resolveSectionsForLanguage,
+} from './i18n/localizeContent';
+import type { Language, ThemeMode } from './i18n/translations';
 import {
   fetchPublicPortfolio,
   fetchPublicSections,
@@ -57,61 +56,6 @@ function getInitialLang(): Language {
   return 'id';
 }
 
-function resolveProfileForLanguage(
-  cloudProfile: SiteProfile | null,
-  lang: Language,
-): SiteProfile {
-  if (!cloudProfile) {
-    return lang === 'en' ? DEFAULT_SITE_PROFILE_EN : DEFAULT_SITE_PROFILE;
-  }
-  if (lang === 'id') {
-    return cloudProfile;
-  }
-
-  // In English mode, translate any field that still holds the Indonesian default verbatim
-  // while preserving custom edits (e.g., avatarUrl, custom headlines, custom KPIs).
-  const pick = <K extends keyof SiteProfile>(key: K): SiteProfile[K] => {
-    const cloudVal = cloudProfile[key];
-    const idVal = DEFAULT_SITE_PROFILE[key];
-    const enVal = DEFAULT_SITE_PROFILE_EN[key];
-    if (typeof cloudVal === 'string' && typeof idVal === 'string') {
-      return (cloudVal.trim() === idVal.trim() ? enVal : cloudVal) as SiteProfile[K];
-    }
-    if (JSON.stringify(cloudVal) === JSON.stringify(idVal)) {
-      return enVal;
-    }
-    return cloudVal;
-  };
-
-  return {
-    brandName: pick('brandName'),
-    fullName: pick('fullName'),
-    roleTitle: pick('roleTitle'),
-    headline: pick('headline'),
-    summary: pick('summary'),
-    location: pick('location'),
-    publicEmail: pick('publicEmail'),
-    phoneDisplay: pick('phoneDisplay'),
-    linkedinUrl: pick('linkedinUrl'),
-    avatarUrl: cloudProfile.avatarUrl,
-    cvUrl: cloudProfile.cvUrl,
-    heroOrgLabel: pick('heroOrgLabel'),
-    heroFocusValue: pick('heroFocusValue'),
-    heroEducationValue: pick('heroEducationValue'),
-    heroCertValue: pick('heroCertValue'),
-    heroStackValue: pick('heroStackValue'),
-    heroBadgeValue: pick('heroBadgeValue'),
-    kpis: pick('kpis'),
-    marqueeItems: pick('marqueeItems'),
-    portfolioHeading: pick('portfolioHeading'),
-    portfolioSubtitle: pick('portfolioSubtitle'),
-    skillsSubtitle: pick('skillsSubtitle'),
-    languagesText: pick('languagesText'),
-    contactHeading: pick('contactHeading'),
-    contactDescription: pick('contactDescription'),
-  };
-}
-
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(getRouteFromHash);
   const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
@@ -125,6 +69,7 @@ export default function App() {
   const [cloudItems, setCloudItems] = useState<PortfolioItem[]>([]);
   const [cloudSections, setCloudSections] = useState<ProfileSection[]>([]);
   const [loadingPublic, setLoadingPublic] = useState(true);
+  const [translationRevision, setTranslationRevision] = useState(0);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -192,60 +137,52 @@ export default function App() {
     void loadPublicContent();
   }, [loadPublicContent]);
 
-  const localizedProfile = useMemo(
-    () => resolveProfileForLanguage(cloudProfile, lang),
-    [cloudProfile, lang],
+  const translationCache = useMemo(
+    () => getTranslationCacheSnapshot(),
+    [translationRevision],
   );
 
-  const localizedItems = useMemo(() => {
-    if (cloudItems.length === 0) {
-      return lang === 'en' ? DEFAULT_PORTFOLIO_ITEMS_EN : DEFAULT_PORTFOLIO_ITEMS;
-    }
-    if (lang === 'id') return cloudItems;
+  useEffect(() => {
+    if (loadingPublic) return;
 
-    const idMap = new Map(DEFAULT_PORTFOLIO_ITEMS.map((item) => [item.id, item]));
-    const enMap = new Map(DEFAULT_PORTFOLIO_ITEMS_EN.map((item) => [item.id, item]));
+    const pending = collectPendingTranslationTexts(
+      cloudProfile,
+      cloudItems,
+      cloudSections,
+      lang,
+      translationCache,
+    );
+    if (pending.length === 0) return;
 
-    return cloudItems.map((item) => {
-      const idDefault = idMap.get(item.id);
-      const enDefault = enMap.get(item.id);
-      if (!idDefault || !enDefault) return item;
-      return {
-        ...item,
-        title: item.title === idDefault.title ? enDefault.title : item.title,
-        period: item.period === idDefault.period ? enDefault.period : item.period,
-        summary: item.summary === idDefault.summary ? enDefault.summary : item.summary,
-        description:
-          item.description === idDefault.description ? enDefault.description : item.description,
-        impactMetric:
-          item.impactMetric === idDefault.impactMetric ? enDefault.impactMetric : item.impactMetric,
-      };
+    let cancelled = false;
+    Promise.all(
+      pending.map((text) => translateDynamicText(text, lang)),
+    ).then((results) => {
+      if (cancelled) return;
+      if (results.some(Boolean)) {
+        setTranslationRevision((prev) => prev + 1);
+      }
     });
-  }, [cloudItems, lang]);
 
-  const localizedSections = useMemo(() => {
-    if (cloudSections.length === 0) {
-      return lang === 'en' ? DEFAULT_PROFILE_SECTIONS_EN : DEFAULT_PROFILE_SECTIONS;
-    }
-    if (lang === 'id') return cloudSections;
+    return () => {
+      cancelled = true;
+    };
+  }, [cloudProfile, cloudItems, cloudSections, lang, loadingPublic, translationCache]);
 
-    const idMap = new Map(DEFAULT_PROFILE_SECTIONS.map((sec) => [sec.id, sec]));
-    const enMap = new Map(DEFAULT_PROFILE_SECTIONS_EN.map((sec) => [sec.id, sec]));
+  const localizedProfile = useMemo(
+    () => resolveProfileForLanguage(cloudProfile, lang, translationCache),
+    [cloudProfile, lang, translationCache],
+  );
 
-    return cloudSections.map((sec) => {
-      const idDefault = idMap.get(sec.id);
-      const enDefault = enMap.get(sec.id);
-      if (!idDefault || !enDefault) return sec;
-      return {
-        ...sec,
-        title: sec.title === idDefault.title ? enDefault.title : sec.title,
-        subtitle: sec.subtitle === idDefault.subtitle ? enDefault.subtitle : sec.subtitle,
-        period: sec.period === idDefault.period ? enDefault.period : sec.period,
-        location: sec.location === idDefault.location ? enDefault.location : sec.location,
-        details: sec.details === idDefault.details ? enDefault.details : sec.details,
-      };
-    });
-  }, [cloudSections, lang]);
+  const localizedItems = useMemo(
+    () => resolvePortfolioItemsForLanguage(cloudItems, lang, translationCache),
+    [cloudItems, lang, translationCache],
+  );
+
+  const localizedSections = useMemo(
+    () => resolveSectionsForLanguage(cloudSections, lang, translationCache),
+    [cloudSections, lang, translationCache],
+  );
 
   const navigateTo = (target: AppRoute) => {
     window.location.hash = target === 'admin' ? '#/admin' : '#/';

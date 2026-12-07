@@ -26,6 +26,17 @@ import {
   signOutAdmin,
   uploadMediaFile,
 } from '../firebase';
+import { DEFAULT_SITE_PROFILE } from '../data/defaultPortfolio';
+import {
+  getTranslationCacheSnapshot,
+  translateDynamicText,
+} from '../i18n/autoTranslate';
+import {
+  collectPendingTranslationTexts,
+  resolvePortfolioItemsForLanguage,
+  resolveProfileForLanguage,
+  resolveSectionsForLanguage,
+} from '../i18n/localizeContent';
 import { UI_TEXT, type Language, type ThemeMode } from '../i18n/translations';
 import {
   createPortfolioItem,
@@ -55,7 +66,6 @@ import {
   type SectionType,
   type SiteProfile,
 } from '../types/portfolio';
-import { DEFAULT_SITE_PROFILE } from '../data/defaultPortfolio';
 import { generateAtsCvPdf } from '../utils/atsPdfGenerator';
 import {
   compressImageToDataUrl,
@@ -209,14 +219,66 @@ export function AdminDashboard({
         fetchAllAdminSections(),
         fetchSiteProfile(),
       ]);
-      setPortfolioList(items);
-      setSectionList(secs);
-      if (prof) {
-        setSiteProfile(prof);
-        setHasCloudProfile(true);
-      } else {
-        setSiteProfile(DEFAULT_SITE_PROFILE);
-        setHasCloudProfile(false);
+
+      const idItems = items.length > 0 ? resolvePortfolioItemsForLanguage(items, 'id') : [];
+      const idSecs = secs.length > 0 ? resolveSectionsForLanguage(secs, 'id') : [];
+      const idProfile = prof ? resolveProfileForLanguage(prof, 'id') : DEFAULT_SITE_PROFILE;
+
+      setPortfolioList(idItems);
+      setSectionList(idSecs);
+      setSiteProfile(idProfile);
+      setHasCloudProfile(Boolean(prof));
+
+      // Align existing Firestore records to Indonesian if any stored default/field is still in English
+      const syncTasks: Promise<unknown>[] = [];
+      if (prof && JSON.stringify(idProfile) !== JSON.stringify(prof) && !validateSiteProfileInput(idProfile)) {
+        syncTasks.push(saveSiteProfile(idProfile).catch(() => undefined));
+      }
+      idItems.forEach((nextItem, idx) => {
+        const origItem = items[idx];
+        if (origItem && JSON.stringify(nextItem) !== JSON.stringify(origItem)) {
+          syncTasks.push(
+            updatePortfolioItem(nextItem.id, {
+              title: nextItem.title,
+              category: nextItem.category,
+              period: nextItem.period,
+              organization: nextItem.organization,
+              summary: nextItem.summary,
+              description: nextItem.description,
+              impactMetric: nextItem.impactMetric,
+              tools: nextItem.tools,
+              coverImageUrl: nextItem.coverImageUrl,
+              videoUrl: nextItem.videoUrl,
+              galleryUrls: nextItem.galleryUrls,
+              featured: nextItem.featured,
+              published: nextItem.published,
+              sortOrder: nextItem.sortOrder,
+            }).catch(() => undefined),
+          );
+        }
+      });
+      idSecs.forEach((nextSec, idx) => {
+        const origSec = secs[idx];
+        if (origSec && JSON.stringify(nextSec) !== JSON.stringify(origSec)) {
+          syncTasks.push(
+            updateProfileSection(nextSec.id, {
+              sectionType: nextSec.sectionType,
+              title: nextSec.title,
+              subtitle: nextSec.subtitle,
+              period: nextSec.period,
+              location: nextSec.location,
+              details: nextSec.details,
+              mediaUrl: nextSec.mediaUrl,
+              published: nextSec.published,
+              sortOrder: nextSec.sortOrder,
+            }).catch(() => undefined),
+          );
+        }
+      });
+
+      if (syncTasks.length > 0) {
+        await Promise.all(syncTasks);
+        await onDataChanged();
       }
     } catch (err) {
       setStatusMessage({
@@ -305,12 +367,18 @@ export function AdminDashboard({
         await onDataChanged();
         setStatusMessage({
           type: 'success',
-          text: 'Foto profil Hero berhasil dihapus dari halaman utama.',
+          text:
+            lang === 'id'
+              ? 'Foto profil Hero berhasil dihapus dari halaman utama.'
+              : 'Hero profile photo has been removed from the homepage.',
         });
       } catch {
         setStatusMessage({
           type: 'success',
-          text: 'Foto dihapus dari pratinjau. Klik "Simpan Semua Perubahan" untuk memperbarui cloud.',
+          text:
+            lang === 'id'
+              ? 'Foto dihapus dari pratinjau. Klik "Simpan Seluruh Pengaturan Halaman" untuk memperbarui cloud.'
+              : 'Photo cleared from preview. Click "Save All Page Settings" to update the cloud.',
         });
       }
     }
@@ -681,7 +749,10 @@ export function AdminDashboard({
       await saveSiteProfile(siteProfile);
       setStatusMessage({
         type: 'success',
-        text: 'Seluruh pengaturan halaman utama, KPI, teks berjalan, dan kontak berhasil disimpan ke cloud.',
+        text:
+          lang === 'id'
+            ? 'Pengaturan profil & halaman utama tersimpan ke cloud.'
+            : 'Profile & page settings saved to cloud.',
       });
       await loadAdminData();
       await onDataChanged();
@@ -1032,14 +1103,26 @@ export function AdminDashboard({
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() =>
-                generateAtsCvPdf({
-                  profile: siteProfile,
-                  items: portfolioList,
-                  sections: sectionList,
+              onClick={async () => {
+                let cache = getTranslationCacheSnapshot();
+                const pending = collectPendingTranslationTexts(
+                  siteProfile,
+                  portfolioList,
+                  sectionList,
                   lang,
-                })
-              }
+                  cache,
+                );
+                if (pending.length > 0) {
+                  await Promise.all(pending.map((text) => translateDynamicText(text, lang)));
+                  cache = getTranslationCacheSnapshot();
+                }
+                generateAtsCvPdf({
+                  profile: resolveProfileForLanguage(siteProfile, lang, cache),
+                  items: resolvePortfolioItemsForLanguage(portfolioList, lang, cache),
+                  sections: resolveSectionsForLanguage(sectionList, lang, cache),
+                  lang,
+                });
+              }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-600 dark:hover:border-blue-500 hover:text-blue-700 dark:hover:text-blue-400 transition-colors cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1414,15 +1497,15 @@ export function AdminDashboard({
                   </h1>
                   <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
                     {lang === 'id'
-                      ? 'Atur judul utama, ringkasan pembuka, nama navbar, serta foto profil estetik tanpa latar belakang di bagian Hero.'
-                      : 'Configure main headline, summary, navbar brand, and background-free Hero portrait.'}
+                      ? 'Atur judul utama, ringkasan pembuka, nama navbar, serta foto profil pada kartu Professional Profile Hero.'
+                      : 'Configure main headline, summary, navbar brand, and portrait inside the Professional Profile Hero card.'}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <label className="block space-y-1.5 text-sm">
                     <span className="font-medium text-slate-700 dark:text-slate-300">
-                      Nama Brand (Navbar)
+                      {lang === 'id' ? 'Nama Brand (Navbar)' : 'Brand Name (Navbar)'}
                     </span>
                     <input
                       type="text"
@@ -1435,7 +1518,7 @@ export function AdminDashboard({
                   </label>
                   <label className="block space-y-1.5 text-sm">
                     <span className="font-medium text-slate-700 dark:text-slate-300">
-                      Nama Lengkap
+                      {lang === 'id' ? 'Nama Lengkap' : 'Full Name'}
                     </span>
                     <input
                       type="text"
@@ -1449,7 +1532,7 @@ export function AdminDashboard({
                   </label>
                   <label className="block space-y-1.5 text-sm sm:col-span-2">
                     <span className="font-medium text-slate-700 dark:text-slate-300">
-                      Jabatan / Peran
+                      {lang === 'id' ? 'Jabatan / Peran' : 'Role / Title'}
                     </span>
                     <input
                       type="text"
@@ -1465,7 +1548,7 @@ export function AdminDashboard({
 
                 <label className="block space-y-1.5 text-sm">
                   <span className="font-medium text-slate-700 dark:text-slate-300">
-                    Headline Utama
+                    {lang === 'id' ? 'Headline Utama' : 'Main Headline'}
                   </span>
                   <input
                     type="text"
@@ -1480,7 +1563,7 @@ export function AdminDashboard({
 
                 <label className="block space-y-1.5 text-sm">
                   <span className="font-medium text-slate-700 dark:text-slate-300">
-                    Ringkasan Profil
+                    {lang === 'id' ? 'Ringkasan Profil' : 'Profile Summary'}
                   </span>
                   <textarea
                     rows={4}
@@ -1497,7 +1580,9 @@ export function AdminDashboard({
                 <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <span className="text-sm font-medium text-slate-800 dark:text-slate-100">
-                      Foto Profil Hero (Bagian Professional Profile)
+                      {lang === 'id'
+                        ? 'Foto Profil Hero (Bagian Professional Profile)'
+                        : 'Hero Profile Photo (Professional Profile Card)'}
                     </span>
                     <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
                       <input
@@ -1510,8 +1595,12 @@ export function AdminDashboard({
                       <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" aria-hidden="true" />
                       <span>
                         {removingBg
-                          ? 'Menghapus latar belakang...'
-                          : 'Hapus Latar Belakang Otomatis (untuk foto JPG)'}
+                          ? lang === 'id'
+                            ? 'Menghapus latar belakang...'
+                            : 'Removing background...'
+                          : lang === 'id'
+                            ? 'Hapus Latar Belakang Otomatis (untuk foto JPG)'
+                            : 'Auto Remove Background (for JPG photos)'}
                       </span>
                     </label>
                   </div>
@@ -1521,7 +1610,9 @@ export function AdminDashboard({
                       <div className="flex-1 flex items-center justify-between gap-3 px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-emerald-200 dark:border-emerald-800/70 rounded-xl text-xs text-emerald-700 dark:text-emerald-300">
                         <span className="inline-flex items-center gap-2 font-medium">
                           <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-                          Foto terunggah langsung & siap tampil di Professional Profile Hero
+                          {lang === 'id'
+                            ? 'Foto terunggah langsung & siap tampil di Professional Profile Hero'
+                            : 'Photo uploaded & ready to display in Professional Profile Hero'}
                         </span>
                         <button
                           type="button"
@@ -1531,13 +1622,17 @@ export function AdminDashboard({
                           }}
                           className="text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline shrink-0 cursor-pointer"
                         >
-                          Pakai URL
+                          {lang === 'id' ? 'Pakai URL' : 'Use URL'}
                         </button>
                       </div>
                     ) : (
                       <input
                         type="text"
-                        placeholder="Atau tempel URL foto profil (https://...)"
+                        placeholder={
+                          lang === 'id'
+                            ? 'Atau tempel URL foto profil (https://...)'
+                            : 'Or paste profile photo URL (https://...)'
+                        }
                         value={siteProfile.avatarUrl}
                         onChange={(e) =>
                           setSiteProfile({ ...siteProfile, avatarUrl: e.target.value })
@@ -1550,7 +1645,9 @@ export function AdminDashboard({
                       <span>
                         {uploadTarget === 'avatar' && uploadPercent !== null
                           ? `${uploadPercent}%`
-                          : 'Unggah Foto'}
+                          : lang === 'id'
+                            ? 'Unggah Foto'
+                            : 'Upload Photo'}
                       </span>
                       <input
                         type="file"
@@ -1574,7 +1671,17 @@ export function AdminDashboard({
                       </div>
                       <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
                         <p>
-                          Pratinjau foto profil. Foto akan langsung tampil di kartu <strong>Professional Profile</strong> pada bagian Hero halaman utama portofolio.
+                          {lang === 'id' ? (
+                            <>
+                              Pratinjau foto profil. Foto akan langsung tampil di kartu{' '}
+                              <strong>Professional Profile</strong> pada bagian Hero halaman utama portofolio.
+                            </>
+                          ) : (
+                            <>
+                              Profile photo preview. Displays directly inside the{' '}
+                              <strong>Professional Profile</strong> card in the Hero section.
+                            </>
+                          )}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
                           {siteProfile.avatarUrl.trim() && (
@@ -1588,7 +1695,13 @@ export function AdminDashboard({
                             >
                               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>
-                                {removingBg ? 'Memproses...' : 'Hapus Latar Sekarang'}
+                                {removingBg
+                                  ? lang === 'id'
+                                    ? 'Memproses...'
+                                    : 'Processing...'
+                                  : lang === 'id'
+                                    ? 'Hapus Latar Sekarang'
+                                    : 'Remove Background Now'}
                               </span>
                             </button>
                           )}
@@ -1599,7 +1712,7 @@ export function AdminDashboard({
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-blue-600 text-white font-medium hover:bg-blue-700"
                             >
                               <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                              <span>Unduh PNG Transparan</span>
+                              <span>{lang === 'id' ? 'Unduh PNG Transparan' : 'Download Transparent PNG'}</span>
                             </a>
                           )}
                           {siteProfile.avatarUrl.trim() && (
@@ -1608,7 +1721,7 @@ export function AdminDashboard({
                               onClick={() => void handleRemoveHeroAvatar()}
                               className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                             >
-                              Hapus Foto Hero
+                              {lang === 'id' ? 'Hapus Foto Hero' : 'Remove Hero Photo'}
                             </button>
                           )}
                         </div>
@@ -1620,12 +1733,14 @@ export function AdminDashboard({
                 {/* Kartu Profil Kanan */}
                 <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-4">
                   <h2 className="font-display text-base font-semibold text-slate-900 dark:text-white">
-                    Detail Profil Kanan (Organisasi, Fokus & Badge)
+                    {lang === 'id'
+                      ? 'Detail Profil Kanan (Organisasi, Fokus & Badge)'
+                      : 'Right Profile Card Details (Organization, Focus & Badge)'}
                   </h2>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <label className="block space-y-1 text-xs">
                       <span className="font-medium text-slate-700 dark:text-slate-300">
-                        Organisasi / Tempat Kerja
+                        {lang === 'id' ? 'Organisasi / Tempat Kerja' : 'Organization / Workplace'}
                       </span>
                       <input
                         type="text"
@@ -1638,7 +1753,7 @@ export function AdminDashboard({
                     </label>
                     <label className="block space-y-1 text-xs">
                       <span className="font-medium text-slate-700 dark:text-slate-300">
-                        Fokus Utama
+                        {lang === 'id' ? 'Fokus Utama' : 'Core Focus'}
                       </span>
                       <input
                         type="text"
@@ -1651,7 +1766,7 @@ export function AdminDashboard({
                     </label>
                     <label className="block space-y-1 text-xs">
                       <span className="font-medium text-slate-700 dark:text-slate-300">
-                        Pendidikan Singkat
+                        {lang === 'id' ? 'Pendidikan Singkat' : 'Short Education'}
                       </span>
                       <input
                         type="text"
@@ -1664,7 +1779,7 @@ export function AdminDashboard({
                     </label>
                     <label className="block space-y-1 text-xs">
                       <span className="font-medium text-slate-700 dark:text-slate-300">
-                        Sertifikasi Singkat
+                        {lang === 'id' ? 'Sertifikasi Singkat' : 'Short Certification'}
                       </span>
                       <input
                         type="text"
@@ -1677,7 +1792,7 @@ export function AdminDashboard({
                     </label>
                     <label className="block space-y-1 text-xs">
                       <span className="font-medium text-slate-700 dark:text-slate-300">
-                        Stack Inti
+                        {lang === 'id' ? 'Stack Inti' : 'Core Stack'}
                       </span>
                       <input
                         type="text"
@@ -1690,7 +1805,7 @@ export function AdminDashboard({
                     </label>
                     <label className="block space-y-1 text-xs">
                       <span className="font-medium text-slate-700 dark:text-slate-300">
-                        Label Pojok Bawah (misal TOEP 510)
+                        {lang === 'id' ? 'Label Pojok Bawah (misal TOEP 510)' : 'Bottom Corner Badge (e.g. TOEP 510)'}
                       </span>
                       <input
                         type="text"

@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import type { Language } from '../i18n/translations';
+import { UI_TEXT, type Language } from '../i18n/translations';
 import type { PortfolioItem, ProfileSection, SiteProfile } from '../types/portfolio';
 
 export interface AtsCvPayload {
@@ -319,7 +319,7 @@ export function generateAtsCvPdf({
 
       const subParts = [
         proj.organization,
-        proj.category,
+        UI_TEXT[lang].portfolio.categories[proj.category] ?? proj.category,
         proj.impactMetric ? `${labels.impactPrefix}: ${proj.impactMetric}` : '',
       ]
         .map((v) => sanitizePdfText(v))

@@ -271,6 +271,8 @@ export async function deleteProfileSection(id: string): Promise<void> {
   }
 }
 
+const MAIN_PROFILE_ID = 'main';
+
 function parseKpis(raw: unknown): KpiMetric[] {
   if (!Array.isArray(raw)) return DEFAULT_SITE_PROFILE.kpis;
   return raw
@@ -288,39 +290,40 @@ function parseKpis(raw: unknown): KpiMetric[] {
 }
 
 export async function fetchSiteProfile(): Promise<SiteProfile | null> {
-  const path = `${SITE_PROFILE_COL}/main`;
+  const path = `${SITE_PROFILE_COL}/${MAIN_PROFILE_ID}`;
+  const defaults = DEFAULT_SITE_PROFILE;
   try {
-    const snap = await getDoc(doc(db, SITE_PROFILE_COL, 'main'));
+    const snap = await getDoc(doc(db, SITE_PROFILE_COL, MAIN_PROFILE_ID));
     if (!snap.exists()) return null;
     const d = snap.data();
     return {
-      brandName: String(d.brandName ?? DEFAULT_SITE_PROFILE.brandName),
-      fullName: String(d.fullName ?? DEFAULT_SITE_PROFILE.fullName),
-      roleTitle: String(d.roleTitle ?? DEFAULT_SITE_PROFILE.roleTitle),
-      headline: String(d.headline ?? DEFAULT_SITE_PROFILE.headline),
-      summary: String(d.summary ?? DEFAULT_SITE_PROFILE.summary),
-      location: String(d.location ?? DEFAULT_SITE_PROFILE.location),
-      publicEmail: String(d.publicEmail ?? DEFAULT_SITE_PROFILE.publicEmail),
-      phoneDisplay: String(d.phoneDisplay ?? DEFAULT_SITE_PROFILE.phoneDisplay),
-      linkedinUrl: String(d.linkedinUrl ?? DEFAULT_SITE_PROFILE.linkedinUrl),
+      brandName: String(d.brandName ?? defaults.brandName),
+      fullName: String(d.fullName ?? defaults.fullName),
+      roleTitle: String(d.roleTitle ?? defaults.roleTitle),
+      headline: String(d.headline ?? defaults.headline),
+      summary: String(d.summary ?? defaults.summary),
+      location: String(d.location ?? defaults.location),
+      publicEmail: String(d.publicEmail ?? defaults.publicEmail),
+      phoneDisplay: String(d.phoneDisplay ?? defaults.phoneDisplay),
+      linkedinUrl: String(d.linkedinUrl ?? defaults.linkedinUrl),
       avatarUrl: String(d.avatarUrl ?? ''),
-      cvUrl: String(d.cvUrl ?? DEFAULT_SITE_PROFILE.cvUrl),
-      heroOrgLabel: String(d.heroOrgLabel ?? DEFAULT_SITE_PROFILE.heroOrgLabel),
-      heroFocusValue: String(d.heroFocusValue ?? DEFAULT_SITE_PROFILE.heroFocusValue),
-      heroEducationValue: String(d.heroEducationValue ?? DEFAULT_SITE_PROFILE.heroEducationValue),
-      heroCertValue: String(d.heroCertValue ?? DEFAULT_SITE_PROFILE.heroCertValue),
-      heroStackValue: String(d.heroStackValue ?? DEFAULT_SITE_PROFILE.heroStackValue),
-      heroBadgeValue: String(d.heroBadgeValue ?? DEFAULT_SITE_PROFILE.heroBadgeValue),
+      cvUrl: String(d.cvUrl ?? defaults.cvUrl),
+      heroOrgLabel: String(d.heroOrgLabel ?? defaults.heroOrgLabel),
+      heroFocusValue: String(d.heroFocusValue ?? defaults.heroFocusValue),
+      heroEducationValue: String(d.heroEducationValue ?? defaults.heroEducationValue),
+      heroCertValue: String(d.heroCertValue ?? defaults.heroCertValue),
+      heroStackValue: String(d.heroStackValue ?? defaults.heroStackValue),
+      heroBadgeValue: String(d.heroBadgeValue ?? defaults.heroBadgeValue),
       kpis: parseKpis(d.kpis),
       marqueeItems: Array.isArray(d.marqueeItems)
         ? d.marqueeItems.map(String).filter(Boolean)
-        : DEFAULT_SITE_PROFILE.marqueeItems,
-      portfolioHeading: String(d.portfolioHeading ?? DEFAULT_SITE_PROFILE.portfolioHeading),
-      portfolioSubtitle: String(d.portfolioSubtitle ?? DEFAULT_SITE_PROFILE.portfolioSubtitle),
-      skillsSubtitle: String(d.skillsSubtitle ?? DEFAULT_SITE_PROFILE.skillsSubtitle),
-      languagesText: String(d.languagesText ?? DEFAULT_SITE_PROFILE.languagesText),
-      contactHeading: String(d.contactHeading ?? DEFAULT_SITE_PROFILE.contactHeading),
-      contactDescription: String(d.contactDescription ?? DEFAULT_SITE_PROFILE.contactDescription),
+        : defaults.marqueeItems,
+      portfolioHeading: String(d.portfolioHeading ?? defaults.portfolioHeading),
+      portfolioSubtitle: String(d.portfolioSubtitle ?? defaults.portfolioSubtitle),
+      skillsSubtitle: String(d.skillsSubtitle ?? defaults.skillsSubtitle),
+      languagesText: String(d.languagesText ?? defaults.languagesText),
+      contactHeading: String(d.contactHeading ?? defaults.contactHeading),
+      contactDescription: String(d.contactDescription ?? defaults.contactDescription),
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
@@ -373,9 +376,9 @@ export function buildSanitizedSiteProfilePayload(input: SiteProfile) {
 export async function saveSiteProfile(input: SiteProfile): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Autentikasi admin diperlukan.');
-  const path = `${SITE_PROFILE_COL}/main`;
+  const path = `${SITE_PROFILE_COL}/${MAIN_PROFILE_ID}`;
   try {
-    await setDoc(doc(db, SITE_PROFILE_COL, 'main'), {
+    await setDoc(doc(db, SITE_PROFILE_COL, MAIN_PROFILE_ID), {
       ...buildSanitizedSiteProfilePayload(input),
       updatedBy: uid,
       updatedAt: serverTimestamp(),
@@ -402,7 +405,7 @@ export async function seedInitialCvData(): Promise<{
     await Promise.all([
       getDocs(query(collection(db, PORTFOLIO_COL), limit(100))),
       getDocs(query(collection(db, SECTIONS_COL), limit(100))),
-      getDoc(doc(db, SITE_PROFILE_COL, 'main')),
+      getDoc(doc(db, SITE_PROFILE_COL, MAIN_PROFILE_ID)),
     ]);
 
   const existingPortfolioIds = new Set(existingPortfolioSnap.docs.map((d) => d.id));
@@ -475,7 +478,7 @@ export async function seedInitialCvData(): Promise<{
   }
 
   if (!existingProfileSnap.exists()) {
-    batch.set(doc(db, SITE_PROFILE_COL, 'main'), {
+    batch.set(doc(db, SITE_PROFILE_COL, MAIN_PROFILE_ID), {
       ...buildSanitizedSiteProfilePayload(DEFAULT_SITE_PROFILE),
       updatedBy: uid,
       updatedAt: serverTimestamp(),

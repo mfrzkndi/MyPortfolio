@@ -117,6 +117,7 @@ export function ScrambleRevealText({
     }
 
     if (mode === 'mount') {
+      setProgress(0);
       let frameId = 0;
       const delay = 140;
       const start = performance.now() + delay;

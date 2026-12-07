@@ -63,7 +63,9 @@ export function ProjectLightbox({ item, lang, onClose }: ProjectLightboxProps) {
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 min-w-0">
-            <span className="font-medium text-blue-700 dark:text-lime-400 truncate">{item.category}</span>
+            <span className="font-medium text-blue-700 dark:text-lime-400 truncate">
+              {t.categories[item.category] ?? item.category}
+            </span>
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums shrink-0">{item.period}</span>
           </div>

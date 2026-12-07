@@ -42,6 +42,14 @@ export const UI_TEXT = {
       nextMedia: 'Media berikutnya',
       videoLabel: 'Video',
       photoLabel: 'Foto',
+      categories: {
+        'Operations Research': 'Riset Operasi',
+        'Data Analytics': 'Analitik Data',
+        'Safety & Automation': 'Keselamatan & Otomasi',
+        'Engineering & CAD': 'Rekayasa & CAD',
+        Achievement: 'Pencapaian',
+        'Visual & Media': 'Visual & Media',
+      },
     },
     sections: {
       careerKicker: 'Riwayat Karier',
@@ -105,6 +113,14 @@ export const UI_TEXT = {
       nextMedia: 'Next media',
       videoLabel: 'Video',
       photoLabel: 'Photo',
+      categories: {
+        'Operations Research': 'Operations Research',
+        'Data Analytics': 'Data Analytics',
+        'Safety & Automation': 'Safety & Automation',
+        'Engineering & CAD': 'Engineering & CAD',
+        Achievement: 'Achievement',
+        'Visual & Media': 'Visual & Media',
+      },
     },
     sections: {
       careerKicker: 'Career History',
