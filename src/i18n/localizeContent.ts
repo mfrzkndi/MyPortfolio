@@ -486,6 +486,9 @@ export function resolveProfileForLanguage(
   if (!cloudProfile) {
     return lang === 'en' ? DEFAULT_SITE_PROFILE_EN : DEFAULT_SITE_PROFILE;
   }
+  if (lang === 'id') {
+    return cloudProfile;
+  }
 
   const pickString = (key: (typeof SITE_STRING_KEYS)[number]): string => {
     const raw = cloudProfile[key];
@@ -601,6 +604,9 @@ export function resolvePortfolioItemsForLanguage(
   if (cloudItems.length === 0) {
     return lang === 'en' ? DEFAULT_PORTFOLIO_ITEMS_EN : DEFAULT_PORTFOLIO_ITEMS;
   }
+  if (lang === 'id') {
+    return cloudItems;
+  }
 
   const idById = new Map(DEFAULT_PORTFOLIO_ITEMS.map((item) => [item.id, item]));
   const enById = new Map(DEFAULT_PORTFOLIO_ITEMS_EN.map((item) => [item.id, item]));
@@ -683,6 +689,9 @@ export function resolveSectionsForLanguage(
 ): ProfileSection[] {
   if (cloudSections.length === 0) {
     return lang === 'en' ? DEFAULT_PROFILE_SECTIONS_EN : DEFAULT_PROFILE_SECTIONS;
+  }
+  if (lang === 'id') {
+    return cloudSections;
   }
 
   const idById = new Map(DEFAULT_PROFILE_SECTIONS.map((sec) => [sec.id, sec]));
@@ -771,6 +780,7 @@ export function collectPendingTranslationTexts(
   lang: Language,
   cachedTranslations?: ReadonlyMap<string, string>,
 ): string[] {
+  if (lang === 'id') return [];
   const pending = new Set<string>();
 
   const consider = (raw: string, resolved: string) => {

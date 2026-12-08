@@ -220,66 +220,10 @@ export function AdminDashboard({
         fetchSiteProfile(),
       ]);
 
-      const idItems = items.length > 0 ? resolvePortfolioItemsForLanguage(items, 'id') : [];
-      const idSecs = secs.length > 0 ? resolveSectionsForLanguage(secs, 'id') : [];
-      const idProfile = prof ? resolveProfileForLanguage(prof, 'id') : DEFAULT_SITE_PROFILE;
-
-      setPortfolioList(idItems);
-      setSectionList(idSecs);
-      setSiteProfile(idProfile);
+      setPortfolioList(items);
+      setSectionList(secs);
+      setSiteProfile(prof ?? DEFAULT_SITE_PROFILE);
       setHasCloudProfile(Boolean(prof));
-
-      // Align existing Firestore records to Indonesian if any stored default/field is still in English
-      const syncTasks: Promise<unknown>[] = [];
-      if (prof && JSON.stringify(idProfile) !== JSON.stringify(prof) && !validateSiteProfileInput(idProfile)) {
-        syncTasks.push(saveSiteProfile(idProfile).catch(() => undefined));
-      }
-      idItems.forEach((nextItem, idx) => {
-        const origItem = items[idx];
-        if (origItem && JSON.stringify(nextItem) !== JSON.stringify(origItem)) {
-          syncTasks.push(
-            updatePortfolioItem(nextItem.id, {
-              title: nextItem.title,
-              category: nextItem.category,
-              period: nextItem.period,
-              organization: nextItem.organization,
-              summary: nextItem.summary,
-              description: nextItem.description,
-              impactMetric: nextItem.impactMetric,
-              tools: nextItem.tools,
-              coverImageUrl: nextItem.coverImageUrl,
-              videoUrl: nextItem.videoUrl,
-              galleryUrls: nextItem.galleryUrls,
-              featured: nextItem.featured,
-              published: nextItem.published,
-              sortOrder: nextItem.sortOrder,
-            }).catch(() => undefined),
-          );
-        }
-      });
-      idSecs.forEach((nextSec, idx) => {
-        const origSec = secs[idx];
-        if (origSec && JSON.stringify(nextSec) !== JSON.stringify(origSec)) {
-          syncTasks.push(
-            updateProfileSection(nextSec.id, {
-              sectionType: nextSec.sectionType,
-              title: nextSec.title,
-              subtitle: nextSec.subtitle,
-              period: nextSec.period,
-              location: nextSec.location,
-              details: nextSec.details,
-              mediaUrl: nextSec.mediaUrl,
-              published: nextSec.published,
-              sortOrder: nextSec.sortOrder,
-            }).catch(() => undefined),
-          );
-        }
-      });
-
-      if (syncTasks.length > 0) {
-        await Promise.all(syncTasks);
-        await onDataChanged();
-      }
     } catch (err) {
       setStatusMessage({
         type: 'error',

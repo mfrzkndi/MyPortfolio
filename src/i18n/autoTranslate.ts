@@ -121,6 +121,8 @@ const ID_INDICATORS = new Set([
   'kutai', 'timur', 'barat', 'utara', 'selatan', 'tengah', 'kalimantan',
   'jawa', 'kabupaten', 'kota', 'juara', 'finalis', 'penghargaan', 'usaha',
   'kegiatan', 'perusahaan', 'keputusan', 'strategis', 'berdampak', 'ketika',
+  'januari', 'februari', 'maret', 'mei', 'juni', 'juli', 'agustus', 'oktober',
+  'desember', 'agu', 'okt', 'des', 'sekarang',
 ]);
 
 const EN_INDICATORS = new Set([
@@ -156,7 +158,9 @@ const EN_INDICATORS = new Set([
   'impact', 'high', 'east', 'west', 'north', 'south', 'central', 'regency',
   'winner', 'finalist', 'award', 'honors', 'company', 'expert', 'awareness',
   'intro', 'statistics', 'programming', 'scripting', 'creative', 'office',
-  'stack',
+  'stack', 'january', 'february', 'march', 'april', 'may', 'june', 'july',
+  'august', 'september', 'october', 'november', 'december', 'jan', 'feb',
+  'mar', 'apr', 'aug', 'sep', 'oct', 'nov', 'dec',
 ]);
 
 const memoryCache = new Map<string, string>();
@@ -321,6 +325,10 @@ function scoreLanguageIndicators(text: string): { idScore: number; enScore: numb
 }
 
 export function shouldAutoTranslate(text: string, targetLang: Language): boolean {
+  // Default site/admin data is Indonesian with intentional English/mixed terms;
+  // never auto-translate English text back into Indonesian.
+  if (targetLang === 'id') return false;
+
   const trimmed = normalizeCacheText(text);
   if (trimmed.length < 3) return false;
 
@@ -336,16 +344,13 @@ export function shouldAutoTranslate(text: string, targetLang: Language): boolean
 
   const { idScore, enScore } = scoreLanguageIndicators(trimmed);
 
-  if (targetLang === 'en') {
-    // Already clearly English and no Indonesian markers -> leave intact
-    if (enScore >= 2 && idScore === 0) return false;
-    // If predominantly English with tiny ambiguous overlap, leave intact
-    if (enScore >= 4 && enScore > idScore * 2) return false;
-    return true;
-  }
+  // If any Indonesian word/affix is present (even in mixed ID/EN text), translate to English
+  if (idScore > 0) return true;
 
-  // Target is 'id': DB default is Indonesian, so translate only clearly English text
-  return enScore >= 2 && enScore > idScore;
+  // Purely English phrases should stay intact without calling the translation API
+  if (enScore >= 2) return false;
+
+  return true;
 }
 
 function splitLongLine(line: string): string[] {
@@ -498,6 +503,8 @@ export async function translateDynamicText(
   text: string,
   targetLang: Language,
 ): Promise<string | null> {
+  if (targetLang === 'id') return text;
+
   const fullCached = getCachedTranslation(text, targetLang);
   if (fullCached !== undefined) return fullCached;
 
