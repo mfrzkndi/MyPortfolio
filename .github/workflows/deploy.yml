@@ -52,30 +52,27 @@ jobs:
         if: steps.check_secrets.outputs.has_cf == 'true'
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
-      - name: Deploy Cloudflare Worker with Gemini Secret
-        id: wrangler_with_secret
-        if: steps.check_secrets.outputs.has_cf == 'true' && steps.check_secrets.outputs.has_gemini == 'true'
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          secrets: |
-            GEMINI_API_KEY
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-
       - name: Deploy Cloudflare Worker
-        id: wrangler_no_secret
-        if: steps.check_secrets.outputs.has_cf == 'true' && steps.check_secrets.outputs.has_gemini != 'true'
+        id: wrangler_deploy
+        if: steps.check_secrets.outputs.has_cf == 'true'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Sync Gemini Secret to Worker
+        if: steps.check_secrets.outputs.has_cf == 'true' && steps.check_secrets.outputs.has_gemini == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          printf '%s' "$GEMINI_API_KEY" | npx --yes wrangler secret put GEMINI_API_KEY
 
       - name: Resolve AI Proxy Base URL
         id: resolve_url
         env:
-          RAW_URL: ${{ steps.wrangler_with_secret.outputs.deployment-url || steps.wrangler_no_secret.outputs.deployment-url || vars.VITE_AI_API_BASE_URL || '' }}
+          RAW_URL: ${{ steps.wrangler_deploy.outputs.deployment-url || vars.VITE_AI_API_BASE_URL || '' }}
         run: |
           echo "url=${RAW_URL}" >> "$GITHUB_OUTPUT"
 
