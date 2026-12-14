@@ -505,18 +505,29 @@ export function CoverLetterAgentPanel({
       </div>
 
       {errorText && (
-        <div className="p-4 rounded-xl border bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200 text-sm flex items-start justify-between gap-4">
-          <div className="flex items-start gap-2.5">
+        <div className="p-4 rounded-xl border bg-red-50 dark:bg-red-950/60 border-red-200 dark:border-red-800 text-red-900 dark:text-red-200 text-sm flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-start gap-2.5 flex-1 min-w-[240px]">
             <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
             <span>{errorText}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setErrorText('')}
-            className="text-xs font-medium underline shrink-0 cursor-pointer"
-          >
-            {lang === 'id' ? 'Tutup' : 'Dismiss'}
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            {jobRequirement.trim().length >= 15 && (
+              <button
+                type="button"
+                onClick={() => runTemplateGeneration()}
+                className="px-3 py-1.5 rounded-lg bg-white/80 dark:bg-slate-900/80 border border-red-300 dark:border-red-700 text-xs font-medium text-red-900 dark:text-red-100 hover:bg-white dark:hover:bg-slate-900 cursor-pointer"
+              >
+                {lang === 'id' ? 'Pakai Mode Template' : 'Use Template Mode'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setErrorText('')}
+              className="text-xs font-medium underline shrink-0 cursor-pointer"
+            >
+              {lang === 'id' ? 'Tutup' : 'Dismiss'}
+            </button>
+          </div>
         </div>
       )}
 

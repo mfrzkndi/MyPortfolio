@@ -455,6 +455,36 @@ const COVER_LETTER_SCHEMA: Schema = {
   ],
 };
 
+function extractReadableGeminiError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  if (/503|UNAVAILABLE|high demand|overloaded/i.test(raw)) {
+    return 'Server AI Gemini sedang mengalami lonjakan trafik sementara (503). Silakan coba lagi beberapa detik lagi, atau gunakan Mode Template Portofolio.';
+  }
+  if (/RESOURCE_EXHAUSTED|429/i.test(raw)) {
+    return 'Kuota permintaan Gemini API sedang penuh sementara (429). Tunggu sebentar lalu coba kembali.';
+  }
+  if (/API_KEY_INVALID|PERMISSION_DENIED|403|GEMINI_API_KEY/i.test(raw)) {
+    return 'GEMINI_API_KEY tidak valid atau belum memiliki izin. Periksa secret GEMINI_API_KEY Anda.';
+  }
+  try {
+    const parsed = JSON.parse(raw) as { error?: { message?: string } };
+    if (parsed?.error?.message) return parsed.error.message;
+  } catch {
+    // Not raw JSON
+  }
+  return raw || 'Gagal menghasilkan cover letter dari Gemini API.';
+}
+
+const GENERATION_ATTEMPTS: Array<{
+  model: string;
+  thinkingLevel?: ThinkingLevel;
+  delayAfterMs: number;
+}> = [
+  { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM, delayAfterMs: 900 },
+  { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM, delayAfterMs: 1200 },
+  { model: 'gemini-3.5-flash-lite', delayAfterMs: 0 },
+];
+
 export async function generateTailoredCoverLetter(
   reqData: CoverLetterGenerateRequest,
   rawApiKey?: string,
@@ -523,14 +553,16 @@ STRICT RULES:
   };
 
   let lastError: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (const step of GENERATION_ATTEMPTS) {
     try {
       const response = await ai.models.generateContent({
-        model: 'gemini-4-hydrogen',
+        model: step.model,
         contents: JSON.stringify(promptPayload),
         config: {
           systemInstruction,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+          ...(step.thinkingLevel
+            ? { thinkingConfig: { thinkingLevel: step.thinkingLevel } }
+            : {}),
           responseMimeType: 'application/json',
           responseSchema: COVER_LETTER_SCHEMA,
         },
@@ -588,13 +620,11 @@ STRICT RULES:
       if (/API_KEY|PERMISSION_DENIED|RESOURCE_EXHAUSTED|400|401|403|404/i.test(msg)) {
         break;
       }
-      if (attempt === 0) {
-        await new Promise((r) => setTimeout(r, 600));
+      if (step.delayAfterMs > 0) {
+        await new Promise((r) => setTimeout(r, step.delayAfterMs));
       }
     }
   }
 
-  throw lastError instanceof Error
-    ? lastError
-    : new Error('Gagal menghasilkan cover letter dari Gemini API.');
+  throw new Error(extractReadableGeminiError(lastError));
 }

@@ -148,7 +148,7 @@ export default {
       const msg = err instanceof Error ? err.message : 'Terjadi kesalahan pada AI Agent.';
       let status = 500;
       if (/RESOURCE_EXHAUSTED|429/i.test(msg)) status = 429;
-      else if (/API_KEY_INVALID|PERMISSION_DENIED|403|GEMINI_API_KEY/i.test(msg)) status = 503;
+      else if (/API_KEY_INVALID|PERMISSION_DENIED|403|GEMINI_API_KEY|503|UNAVAILABLE|lonjakan/i.test(msg)) status = 503;
       else if (/400/i.test(msg)) status = 400;
 
       console.error('Worker cover letter generation error:', msg);
