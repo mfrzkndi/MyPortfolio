@@ -8,6 +8,7 @@ import {
   Eye,
   FileSpreadsheet,
   FileText,
+  Info,
   RefreshCw,
   ShieldAlert,
   Sparkles,
@@ -34,6 +35,7 @@ import {
   exportCoverLetterDocx,
   exportCoverLetterPdf,
 } from '../utils/coverLetterExporter';
+import { generateTemplateCoverLetter } from '../utils/coverLetterTemplateGenerator';
 
 interface CoverLetterAgentPanelProps {
   user: User;
@@ -41,6 +43,24 @@ interface CoverLetterAgentPanelProps {
   portfolioList: PortfolioItem[];
   sectionList: ProfileSection[];
   lang: Language;
+}
+
+type DraftSource = 'ai' | 'template';
+
+class StaticBackendUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'StaticBackendUnavailableError';
+  }
+}
+
+function getCoverLetterEndpoint(): string {
+  const configuredBase = (import.meta.env.VITE_AI_API_BASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  return configuredBase
+    ? `${configuredBase}/api/cover-letter/generate`
+    : '/api/cover-letter/generate';
 }
 
 function buildPortfolioContext(
@@ -149,12 +169,18 @@ export function CoverLetterAgentPanel({
   const [refining, setRefining] = useState(false);
   const [refinementInstruction, setRefinementInstruction] = useState('');
   const [draft, setDraft] = useState<CoverLetterDraft | null>(null);
+  const [draftSource, setDraftSource] = useState<DraftSource>('ai');
   const [editMode, setEditMode] = useState(false);
 
   const [errorText, setErrorText] = useState('');
   const [noticeText, setNoticeText] = useState('');
+  const [fallbackNotice, setFallbackNotice] = useState('');
   const [copied, setCopied] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
+
+  const hasRemoteWorkerConfigured = Boolean(
+    (import.meta.env.VITE_AI_API_BASE_URL || '').trim(),
+  );
 
   const portfolioContext = useMemo(
     () => buildPortfolioContext(siteProfile, portfolioList, sectionList),
@@ -164,22 +190,33 @@ export function CoverLetterAgentPanel({
   const callGenerateApi = async (
     payload: CoverLetterGenerateRequest,
   ): Promise<CoverLetterDraft> => {
+    const endpoint = getCoverLetterEndpoint();
     const idToken = await user.getIdToken();
-    const res = await fetch('/api/cover-letter/generate', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify(payload),
-    });
+
+    let res: Response;
+    try {
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch {
+      throw new StaticBackendUnavailableError(
+        lang === 'id'
+          ? 'Server proxy AI tidak dapat dijangkau.'
+          : 'AI proxy server is unreachable.',
+      );
+    }
 
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {
-      throw new Error(
+      throw new StaticBackendUnavailableError(
         lang === 'id'
-          ? 'Endpoint AI Agent (/api/cover-letter/generate) tidak tersedia di hosting statis ini. Jalankan melalui server AI Studio untuk menggunakan generator AI.'
-          : 'AI Agent endpoint (/api/cover-letter/generate) is unavailable on static hosting. Run from the AI Studio full-stack server to generate drafts.',
+          ? 'Hosting statis belum terhubung ke proxy Cloudflare Worker.'
+          : 'Static hosting is not yet connected to a Cloudflare Worker proxy.',
       );
     }
 
@@ -200,10 +237,50 @@ export function CoverLetterAgentPanel({
     return data.draft;
   };
 
+  const runTemplateGeneration = (reasonNotice?: string) => {
+    setErrorText('');
+    setNoticeText('');
+
+    if (jobRequirement.trim().length < 15) {
+      setErrorText(
+        lang === 'id'
+          ? 'Masukkan deskripsi atau persyaratan lowongan minimal 15 karakter agar template dapat mencocokkan portofolio Anda.'
+          : 'Please paste at least 15 characters of the job requirement to match your portfolio.',
+      );
+      return;
+    }
+
+    const generated = generateTemplateCoverLetter({
+      jobRequirement: jobRequirement.trim(),
+      targetRole: targetRole.trim(),
+      companyName: companyName.trim(),
+      hiringManager: hiringManager.trim(),
+      outputLanguage,
+      tone,
+      customNotes: customNotes.trim(),
+      portfolioContext,
+    });
+
+    setDraft(generated);
+    setDraftSource('template');
+    setEditMode(false);
+    if (reasonNotice) {
+      setFallbackNotice(reasonNotice);
+    } else {
+      setFallbackNotice('');
+      setNoticeText(
+        lang === 'id'
+          ? 'Cover letter disusun melalui Mode Template Portofolio dan siap diedit atau diunduh ke PDF & DOCX.'
+          : 'Cover letter generated via Portfolio Template Mode and ready for editing or PDF & DOCX export.',
+      );
+    }
+  };
+
   const handleGenerate = async (e: FormEvent) => {
     e.preventDefault();
     setErrorText('');
     setNoticeText('');
+    setFallbackNotice('');
 
     if (jobRequirement.trim().length < 15) {
       setErrorText(
@@ -227,6 +304,7 @@ export function CoverLetterAgentPanel({
         portfolioContext,
       });
       setDraft(generated);
+      setDraftSource('ai');
       setEditMode(false);
       setNoticeText(
         lang === 'id'
@@ -234,13 +312,21 @@ export function CoverLetterAgentPanel({
           : 'Cover letter successfully tailored from your portfolio. You can edit directly or export to PDF & DOCX.',
       );
     } catch (err) {
-      setErrorText(
-        err instanceof Error
-          ? err.message
-          : lang === 'id'
-            ? 'Terjadi kesalahan saat memanggil AI Agent.'
-            : 'An error occurred while contacting the AI Agent.',
-      );
+      if (err instanceof StaticBackendUnavailableError) {
+        runTemplateGeneration(
+          lang === 'id'
+            ? 'Backend AI (Cloudflare Worker) belum terhubung di hosting statis ini, sehingga draf dibuat otomatis memakai Mode Template Portofolio. Anda tetap dapat mengedit isi surat dan mengunduh PDF & DOCX.'
+            : 'AI backend proxy is not connected on this static host yet, so a draft was generated automatically via Portfolio Template Mode. You can still edit everything and download PDF & DOCX.',
+        );
+      } else {
+        setErrorText(
+          err instanceof Error
+            ? err.message
+            : lang === 'id'
+              ? 'Terjadi kesalahan saat memanggil AI Agent.'
+              : 'An error occurred while contacting the AI Agent.',
+        );
+      }
     } finally {
       setGenerating(false);
     }
@@ -252,6 +338,7 @@ export function CoverLetterAgentPanel({
 
     setErrorText('');
     setNoticeText('');
+    setFallbackNotice('');
     setRefining(true);
     try {
       const updated = await callGenerateApi({
@@ -267,6 +354,7 @@ export function CoverLetterAgentPanel({
         portfolioContext,
       });
       setDraft(updated);
+      setDraftSource('ai');
       setRefinementInstruction('');
       setNoticeText(
         lang === 'id'
@@ -274,13 +362,21 @@ export function CoverLetterAgentPanel({
           : 'Cover letter draft updated with your refinement instruction.',
       );
     } catch (err) {
-      setErrorText(
-        err instanceof Error
-          ? err.message
-          : lang === 'id'
-            ? 'Gagal merevisi draf cover letter.'
-            : 'Failed to refine cover letter draft.',
-      );
+      if (err instanceof StaticBackendUnavailableError) {
+        setFallbackNotice(
+          lang === 'id'
+            ? 'Revisi AI memerlukan proxy Cloudflare Worker yang aktif. Gunakan tab "Edit Isi Surat" untuk mengubah paragraf secara langsung.'
+            : 'AI follow-up refinement requires an active Cloudflare Worker proxy. Use "Edit Letter" to modify paragraphs directly.',
+        );
+      } else {
+        setErrorText(
+          err instanceof Error
+            ? err.message
+            : lang === 'id'
+              ? 'Gagal merevisi draf cover letter.'
+              : 'Failed to refine cover letter draft.',
+        );
+      }
     } finally {
       setRefining(false);
     }
@@ -402,8 +498,8 @@ export function CoverLetterAgentPanel({
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300">
             {lang === 'id'
-              ? 'Tempel job requirement lowongan kerja. AI Agent akan memetakan proyek, pengalaman, serta sertifikasi portofolio Anda ke surat lamaran siap ekspor PDF & DOCX.'
-              : 'Paste any job requirement. The AI agent maps your live portfolio projects, experience, and credentials into an export-ready PDF & DOCX cover letter.'}
+              ? 'Tempel job requirement lowongan kerja. AI Agent atau Mode Template Portofolio akan memetakan proyek, pengalaman, dan sertifikasi Anda ke surat lamaran siap ekspor PDF & DOCX.'
+              : 'Paste any job requirement. The AI agent or Portfolio Template Mode maps your projects, experience, and credentials into an export-ready PDF & DOCX cover letter.'}
           </p>
         </div>
       </div>
@@ -417,6 +513,22 @@ export function CoverLetterAgentPanel({
           <button
             type="button"
             onClick={() => setErrorText('')}
+            className="text-xs font-medium underline shrink-0 cursor-pointer"
+          >
+            {lang === 'id' ? 'Tutup' : 'Dismiss'}
+          </button>
+        </div>
+      )}
+
+      {fallbackNotice && (
+        <div className="p-4 rounded-xl border bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-sm flex items-start justify-between gap-4">
+          <div className="flex items-start gap-2.5">
+            <Info className="w-4 h-4 mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
+            <span>{fallbackNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFallbackNotice('')}
             className="text-xs font-medium underline shrink-0 cursor-pointer"
           >
             {lang === 'id' ? 'Tutup' : 'Dismiss'}
@@ -461,6 +573,13 @@ export function CoverLetterAgentPanel({
               {portfolioContext.certifications.length}{' '}
               {lang === 'id' ? 'sertifikasi' : 'certifications'}
             </p>
+            {hasRemoteWorkerConfigured && (
+              <p className="text-[11px] font-mono text-emerald-700 dark:text-lime-400">
+                {lang === 'id'
+                  ? 'Proxy AI Cloudflare Worker terhubung'
+                  : 'Cloudflare Worker AI proxy connected'}
+              </p>
+            )}
           </div>
 
           <label className="block space-y-1.5 text-sm">
@@ -598,22 +717,38 @@ export function CoverLetterAgentPanel({
             />
           </label>
 
-          <button
-            type="submit"
-            disabled={generating || refining}
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-blue-700 dark:bg-blue-600 text-white text-sm font-medium rounded-xl hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors disabled:opacity-60 cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4" aria-hidden="true" />
-            <span>
-              {generating
-                ? lang === 'id'
-                  ? 'AI Agent sedang menganalisis & menyusun...'
-                  : 'AI Agent is analyzing & drafting...'
-                : lang === 'id'
-                  ? 'Buat Cover Letter dengan AI'
-                  : 'Generate Cover Letter with AI'}
-            </span>
-          </button>
+          <div className="space-y-2.5">
+            <button
+              type="submit"
+              disabled={generating || refining}
+              className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 bg-blue-700 dark:bg-blue-600 text-white text-sm font-medium rounded-xl hover:bg-blue-800 dark:hover:bg-blue-500 transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {generating
+                  ? lang === 'id'
+                    ? 'AI Agent sedang menganalisis & menyusun...'
+                    : 'AI Agent is analyzing & drafting...'
+                  : lang === 'id'
+                    ? 'Buat Cover Letter dengan AI'
+                    : 'Generate Cover Letter with AI'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={generating || refining}
+              onClick={() => runTemplateGeneration()}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 text-xs font-medium rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {lang === 'id'
+                  ? 'Buat Cepat via Template Portofolio (Tanpa AI)'
+                  : 'Quick Draft via Portfolio Template (Offline)'}
+              </span>
+            </button>
+          </div>
         </form>
 
         {/* RIGHT COLUMN: Analysis, Refinement, Preview/Edit & Export */}
@@ -631,8 +766,8 @@ export function CoverLetterAgentPanel({
                 </h2>
                 <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   {lang === 'id'
-                    ? 'AI Agent membaca profil, proyek unggulan, pengalaman kerja, sertifikasi, dan keahlian Anda agar surat lamaran selalu akurat tanpa klaim fiktif.'
-                    : 'The AI agent reads your live profile, projects, work experience, certifications, and skills so every letter cites authentic evidence.'}
+                    ? 'Di AI Studio maupun GitHub Pages (dengan proxy Cloudflare Workers), AI Agent membaca portofolio Anda untuk menyusun surat akurat. Jika diakses di hosting statis sebelum proxy terhubung, Mode Template Portofolio otomatis mengambil alih.'
+                    : 'Both in AI Studio and on GitHub Pages (with Cloudflare Workers proxy), the AI agent drafts from your portfolio. If proxy credentials are not yet linked on static hosting, Portfolio Template Mode runs automatically.'}
                 </p>
               </div>
 
@@ -689,7 +824,16 @@ export function CoverLetterAgentPanel({
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="space-y-1">
                     <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
-                      {draft.detectedCompany} · {draft.detectedRole}
+                      {draft.detectedCompany} · {draft.detectedRole} ·{' '}
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {draftSource === 'ai'
+                          ? lang === 'id'
+                            ? 'AI Agent'
+                            : 'AI Agent'
+                          : lang === 'id'
+                            ? 'Mode Template Portofolio'
+                            : 'Portfolio Template Mode'}
+                      </span>
                     </p>
                     <h2 className="font-display text-lg font-bold text-slate-900 dark:text-white">
                       {lang === 'id'
@@ -745,60 +889,80 @@ export function CoverLetterAgentPanel({
                 )}
               </div>
 
-              {/* Quick AI Refinement Card */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
-                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                  {lang === 'id'
-                    ? 'Instruksi Revisi Lanjutan untuk AI'
-                    : 'Follow-up AI Refinement'}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {quickRefinements.map((preset) => (
+              {/* Quick AI Refinement Card (shown when AI mode or proxy configured) */}
+              {draftSource === 'ai' ? (
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
+                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    {lang === 'id'
+                      ? 'Instruksi Revisi Lanjutan untuk AI'
+                      : 'Follow-up AI Refinement'}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {quickRefinements.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        disabled={refining || generating}
+                        onClick={() => void handleRefine(preset.prompt)}
+                        className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-600 dark:hover:border-blue-500 disabled:opacity-50 cursor-pointer"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={refinementInstruction}
+                      onChange={(e) => setRefinementInstruction(e.target.value)}
+                      placeholder={
+                        lang === 'id'
+                          ? 'Contoh: Tambahkan penekanan pada pengalaman SQL & dashboard Power BI...'
+                          : 'e.g. Emphasize SQL Server data pipelines and Power BI executive dashboards...'
+                      }
+                      className={inputCls}
+                    />
                     <button
-                      key={preset.label}
                       type="button"
-                      disabled={refining || generating}
-                      onClick={() => void handleRefine(preset.prompt)}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-blue-600 dark:hover:border-blue-500 disabled:opacity-50 cursor-pointer"
+                      disabled={refining || generating || !refinementInstruction.trim()}
+                      onClick={() => void handleRefine(refinementInstruction)}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white text-xs font-medium hover:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 shrink-0 cursor-pointer"
                     >
-                      {preset.label}
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${refining ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {refining
+                          ? lang === 'id'
+                            ? 'Merevisi...'
+                            : 'Refining...'
+                          : lang === 'id'
+                            ? 'Terapkan Revisi'
+                            : 'Apply Revision'}
+                      </span>
                     </button>
-                  ))}
+                  </div>
                 </div>
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <input
-                    type="text"
-                    value={refinementInstruction}
-                    onChange={(e) => setRefinementInstruction(e.target.value)}
-                    placeholder={
-                      lang === 'id'
-                        ? 'Contoh: Tambahkan penekanan pada pengalaman SQL & dashboard Power BI...'
-                        : 'e.g. Emphasize SQL Server data pipelines and Power BI executive dashboards...'
-                    }
-                    className={inputCls}
-                  />
+              ) : (
+                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    {lang === 'id'
+                      ? 'Ubah Bahasa Surat atau Gaya Bahasa di form kiri lalu klik perbarui template, atau klik "Edit Isi Surat" di bawah untuk menyunting langsung.'
+                      : 'Adjust Letter Language or Tone on the left to refresh the template, or click "Edit Letter" below to customize paragraphs directly.'}
+                  </p>
                   <button
                     type="button"
-                    disabled={refining || generating || !refinementInstruction.trim()}
-                    onClick={() => void handleRefine(refinementInstruction)}
-                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white text-xs font-medium hover:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 shrink-0 cursor-pointer"
+                    onClick={() => runTemplateGeneration()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer shrink-0"
                   >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${refining ? 'animate-spin' : ''}`}
-                      aria-hidden="true"
-                    />
+                    <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>
-                      {refining
-                        ? lang === 'id'
-                          ? 'Merevisi...'
-                          : 'Refining...'
-                        : lang === 'id'
-                          ? 'Terapkan Revisi'
-                          : 'Apply Revision'}
+                      {lang === 'id' ? 'Perbarui Template' : 'Refresh Template'}
                     </span>
                   </button>
                 </div>
-              </div>
+              )}
 
               {/* Action Bar + Letter Workspace */}
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">

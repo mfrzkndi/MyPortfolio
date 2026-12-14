@@ -1,0 +1,11 @@
+{
+  "name": "portfolio-cover-letter-ai",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-08-04",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    "FIREBASE_PROJECT_ID": "fifth-reference-sdrm3",
+    "FIREBASE_DATABASE_ID": "ai-studio-43c307c7-76db-4985-bc15-632b474aeb4e",
+    "ALLOWED_ORIGINS": "https://mfrzkndi.github.io,http://localhost:3000"
+  }
+}
