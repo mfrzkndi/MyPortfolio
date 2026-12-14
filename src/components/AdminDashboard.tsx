@@ -73,6 +73,7 @@ import {
   imageUrlToFile,
   removePhotoBackgroundToPng,
 } from '../utils/cutout';
+import { CoverLetterAgentPanel } from './CoverLetterAgentPanel';
 import { MediaPreview } from './MediaPreview';
 
 interface AdminDashboardProps {
@@ -87,7 +88,7 @@ interface AdminDashboardProps {
   onDataChanged: () => Promise<void>;
 }
 
-type AdminTab = 'portfolio' | 'sections' | 'profile';
+type AdminTab = 'portfolio' | 'sections' | 'profile' | 'coverLetter';
 type SectionFilter = 'all' | SectionType;
 
 const EMPTY_PORTFOLIO_FORM: PortfolioItemInput = {
@@ -989,6 +990,17 @@ export function AdminDashboard({
             </button>
             <button
               type="button"
+              onClick={() => setActiveTab('coverLetter')}
+              className={`whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'coverLetter'
+                  ? 'text-blue-700 dark:text-lime-400 underline underline-offset-4'
+                  : 'hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {lang === 'id' ? 'Cover Letter AI' : 'AI Cover Letter'}
+            </button>
+            <button
+              type="button"
               onClick={onBackPublic}
               className="hover:text-slate-900 dark:hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -1013,6 +1025,7 @@ export function AdminDashboard({
               { id: 'portfolio', label: lang === 'id' ? 'Proyek & Media' : 'Projects' },
               { id: 'sections', label: lang === 'id' ? 'CV & Keahlian' : 'CV & Skills' },
               { id: 'profile', label: lang === 'id' ? 'Hero, KPI & Kontak' : 'Hero & Contact' },
+              { id: 'coverLetter', label: 'Cover Letter AI' },
             ] as const
           ).map((tabItem) => (
             <button
@@ -2108,6 +2121,17 @@ export function AdminDashboard({
               </div>
             </aside>
           </section>
+        )}
+
+        {/* TAB 4: AI COVER LETTER AGENT */}
+        {activeTab === 'coverLetter' && (
+          <CoverLetterAgentPanel
+            user={user}
+            siteProfile={siteProfile}
+            portfolioList={portfolioList}
+            sectionList={sectionList}
+            lang={lang}
+          />
         )}
       </main>
 
