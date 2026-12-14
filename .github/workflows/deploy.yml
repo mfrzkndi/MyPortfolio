@@ -20,23 +20,41 @@ jobs:
     outputs:
       worker_url: ${{ steps.resolve_url.outputs.url }}
     steps:
+      - name: Check configured secrets
+        id: check_secrets
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GEMINI_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "$CF_TOKEN" ] && [ -n "$CF_ACCOUNT" ]; then
+            echo "has_cf=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_cf=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$GEMINI_KEY" ]; then
+            echo "has_gemini=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_gemini=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        if: steps.check_secrets.outputs.has_cf == 'true'
         uses: actions/checkout@v4
 
       - name: Setup Node
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        if: steps.check_secrets.outputs.has_cf == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
 
       - name: Install dependencies for Worker
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+        if: steps.check_secrets.outputs.has_cf == 'true'
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
       - name: Deploy Cloudflare Worker with Gemini Secret
         id: wrangler_with_secret
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.GEMINI_API_KEY != '' }}
+        if: steps.check_secrets.outputs.has_cf == 'true' && steps.check_secrets.outputs.has_gemini == 'true'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -48,7 +66,7 @@ jobs:
 
       - name: Deploy Cloudflare Worker
         id: wrangler_no_secret
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && secrets.CLOUDFLARE_ACCOUNT_ID != '' && secrets.GEMINI_API_KEY == '' }}
+        if: steps.check_secrets.outputs.has_cf == 'true' && steps.check_secrets.outputs.has_gemini != 'true'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}

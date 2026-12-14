@@ -1,7 +1,7 @@
 {
   "name": "portfolio-cover-letter-ai",
   "main": "worker/index.ts",
-  "compatibility_date": "2026-08-04",
+  "compatibility_date": "2025-05-01",
   "compatibility_flags": ["nodejs_compat"],
   "vars": {
     "FIREBASE_PROJECT_ID": "fifth-reference-sdrm3",
