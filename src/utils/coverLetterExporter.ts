@@ -73,6 +73,40 @@ function sanitizePdfText(raw: string): string {
     .trim();
 }
 
+export function formatHeaderLocation(
+  profile: SiteProfile,
+  detectedLanguage: 'id' | 'en',
+): string {
+  const raw = profile.location.trim();
+  if (!raw) return '';
+
+  if (detectedLanguage === 'en') {
+    let localized = raw
+      .replace(/\bKutai Timur\b/gi, 'East Kutai Regency')
+      .replace(/\bKalimantan Timur\b/gi, 'East Kalimantan')
+      .replace(/\bJawa Tengah\b/gi, 'Central Java')
+      .replace(/\bJawa Barat\b/gi, 'West Java')
+      .replace(/\bJawa Timur\b/gi, 'East Java');
+    if (
+      /\b(Kalimantan|Java|Regency|Jakarta|Papua|Sumatra|Sulawesi)\b/i.test(
+        localized,
+      ) &&
+      !/\bindonesia\b/i.test(localized)
+    ) {
+      localized = `${localized}, Indonesia`;
+    }
+    return localized;
+  }
+
+  return raw
+    .replace(/\bEast Kutai Regency\b/gi, 'Kutai Timur')
+    .replace(/\bEast Kutai\b/gi, 'Kutai Timur')
+    .replace(/\bEast Kalimantan\b/gi, 'Kalimantan Timur')
+    .replace(/\bCentral Java\b/gi, 'Jawa Tengah')
+    .replace(/\bWest Java\b/gi, 'Jawa Barat')
+    .replace(/\bEast Java\b/gi, 'Jawa Timur');
+}
+
 export function formatHeaderContactLine(profile: SiteProfile): string {
   const cleanLinkedin = profile.linkedinUrl
     .trim()
@@ -134,7 +168,7 @@ export function buildCoverLetterPlainText(
   profile: SiteProfile,
 ): string {
   const applicant = (draft.applicantName || profile.fullName).trim();
-  const locationLine = profile.location.trim();
+  const locationLine = formatHeaderLocation(profile, draft.detectedLanguage);
   const contactLine = formatHeaderContactLine(profile);
   const subject = formatSubjectLine(draft);
   const highlights = getNormalizedHighlights(draft);
@@ -397,7 +431,7 @@ export function exportCoverLetterPdf(
   };
 
   const applicant = (draft.applicantName || profile.fullName).trim();
-  const locationLine = profile.location.trim();
+  const locationLine = formatHeaderLocation(profile, draft.detectedLanguage);
   const contactLine = formatHeaderContactLine(profile);
 
   // 1. Header Block (Left-aligned, 11pt Times New Roman, pure black, NO border rule)
@@ -560,7 +594,7 @@ export async function exportCoverLetterDocx(
   profile: SiteProfile,
 ): Promise<string> {
   const applicant = (draft.applicantName || profile.fullName).trim();
-  const locationLine = profile.location.trim();
+  const locationLine = formatHeaderLocation(profile, draft.detectedLanguage);
   const contactLine = formatHeaderContactLine(profile);
   const subject = formatSubjectLine(draft);
   const recipients = draft.recipientLines.map((l) => l.trim()).filter(Boolean);

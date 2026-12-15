@@ -579,12 +579,21 @@ export async function generateTailoredCoverLetter(
       'Precise, analytical, engineering-driven tone spotlighting methodologies, data pipelines, tools, and operational safety systems.',
   };
 
+  const effectiveLangHint: 'id' | 'en' | 'auto' = reqData.outputLanguage;
+
   const langDirective =
-    reqData.outputLanguage === 'id'
-      ? 'Write the ENTIRE cover letter AND agentSummary/matchedHighlights in natural, polished Indonesian (Bahasa Indonesia profesional). Keep authentic technical acronyms/terms like Auto Dispatch System, SQL Server, Power BI, Python, BNSP POP, ANNOVA intact.'
-      : reqData.outputLanguage === 'en'
-        ? 'Write the ENTIRE cover letter AND agentSummary/matchedHighlights in natural, polished professional English.'
-        : 'Detect the primary language of the Job Requirement: if written mostly in Indonesian, write the cover letter & analysis in polished Indonesian ("id"); if written mostly in English, write in polished English ("en").';
+    effectiveLangHint === 'id'
+      ? 'Write the ENTIRE cover letter (subjectLine, dateLine, recipientLines, salutation, openingParagraph, highlightsIntroParagraph ending with "Poin utama dari pengalaman saya meliputi:", experienceHighlights, bodyParagraphs, closingParagraph, signOff) AND agentSummary/matchedHighlights in natural, polished formal Indonesian (Bahasa Indonesia profesional). Keep authentic technical acronyms like Auto Dispatch System, SQL Server, Power BI, SSRS ReportBuilder, Python, BNSP POP, ANNOVA intact.'
+      : effectiveLangHint === 'en'
+        ? 'STRICT ENGLISH-ONLY RULE: Write 100% of the cover letter AND agentSummary/matchedHighlights in natural, polished business English. ZERO Indonesian words or phrases may appear anywhere in the text! Translate every Indonesian portfolio term into idiomatic English: e.g., replace "(S1)" or "S1" with "Bachelor\'s degree", translate "Pengawas Operasional Pertama (POP)" as "First Operational Supervisor (POP)", translate "Kutai Timur, Kalimantan Timur" as "East Kutai Regency, East Kalimantan, Indonesia", and ALWAYS end highlightsIntroParagraph with "Key highlights from my experience include:" (NEVER "Poin utama...").'
+        : 'Detect the primary language of the Job Requirement: if written mostly in Indonesian, write the entire cover letter & analysis in polished Indonesian ("id") ending highlightsIntroParagraph with "Poin utama dari pengalaman saya meliputi:"; if written mostly in English, write 100% in polished English ("en") with ZERO Indonesian words, ending highlightsIntroParagraph with "Key highlights from my experience include:".';
+
+  const highlightsIntroRule =
+    effectiveLangHint === 'id'
+      ? '1-2 sentences bridging recent domain background directly to the role competencies and ending strictly with "Poin utama dari pengalaman saya meliputi:".'
+      : effectiveLangHint === 'en'
+        ? '1-2 sentences bridging recent domain background directly to the role competencies and ending strictly with "Key highlights from my experience include:".'
+        : '1-2 sentences bridging recent domain background directly to the role competencies and ending with "Key highlights from my experience include:" (English) or "Poin utama dari pengalaman saya meliputi:" (Indonesian).';
 
   const systemInstruction = `You are an elite Career Strategist & Cover Letter AI Agent working for ${reqData.portfolioContext.fullName}.
 Your task is to analyze the user's job requirement, inspect their verified portfolio data, identify the strongest evidence matches, and write a tailored, high-impact cover letter.
@@ -592,10 +601,10 @@ Your task is to analyze the user's job requirement, inspect their verified portf
 STRICT RULES:
 1. ZERO HALLUCINATION: Every role, company, project, tool, metric, GPA, certification (e.g., BNSP POP), training, and achievement MUST come strictly from the provided portfolioContext JSON. Never invent unverified metrics, degrees, or employers.
 2. EXACT EXECUTIVE LETTER STRUCTURE: Follow this polished 5-part executive cover letter structure:
-   - subjectLine: Clean role-focused subject ("Application for <Role>" or "Lamaran untuk Posisi <Role>").
+   - subjectLine: Clean role-focused subject ("Application for <Role>" for English or "Lamaran untuk Posisi <Role>" for Indonesian).
    - recipientLines: 2-3 lines (Recipient Committee/Manager, Company Name, City/Country if mentioned in job requirement).
    - openingParagraph: 3-4 crisp sentences expressing interest in the exact target role (wrap the exact role title in **...** for emphasis) at the target company, summarizing education/GPA (from portfolio), years of experience, and core analytical foundation.
-   - highlightsIntroParagraph: 2 sentences bridging recent domain background directly to the role's core competencies and ending with "Key highlights from my experience include:" (EN) or "Poin utama dari pengalaman saya meliputi:" (ID).
+   - highlightsIntroParagraph: ${highlightsIntroRule}
    - experienceHighlights: Exactly 3-4 structured bullet objects { title, description } mapping verifiable portfolio projects, tools, certifications, and cross-functional experience to the job requirements. Keep each title concise (3-6 words, no colon) and each description 2-3 impactful sentences.
    - bodyParagraphs: Array with 1 cohesive closing-alignment paragraph connecting the candidate's degree/analytical rigor directly to the company's goals.
    - closingParagraph: Concise 2-sentence thank-you paragraph welcoming an interview.
@@ -667,7 +676,32 @@ STRICT RULES:
       }
 
       const parsed = JSON.parse(rawText) as Partial<CoverLetterDraft>;
-      const detectedLang: 'id' | 'en' = parsed.detectedLanguage === 'en' ? 'en' : 'id';
+      const detectedLang: 'id' | 'en' =
+        !reqData.refinementInstruction &&
+        (reqData.outputLanguage === 'en' || reqData.outputLanguage === 'id')
+          ? reqData.outputLanguage
+          : parsed.detectedLanguage === 'en'
+            ? 'en'
+            : 'id';
+
+      const normalizeMixedLang = (text: string): string => {
+        if (!text) return text;
+        if (detectedLang === 'en') {
+          return text
+            .replace(/Poin utama dari pengalaman saya meliputi\s*:/gi, 'Key highlights from my experience include:')
+            .replace(/Sorotan utama dari pengalaman saya meliputi\s*:/gi, 'Key highlights from my experience include:')
+            .replace(/\s*\(S1\)\b/g, '')
+            .replace(/\bS1 Teknik Industri\b/gi, "Bachelor's degree in Industrial Engineering")
+            .replace(/\bPengawas Operasional Pertama\s*\(POP\)/gi, 'First Operational Supervisor (POP)')
+            .replace(/\bPengawas Operasional Pertama\b/gi, 'First Operational Supervisor (POP)')
+            .replace(/\bKutai Timur\b/gi, 'East Kutai Regency')
+            .replace(/\bKalimantan Timur\b/gi, 'East Kalimantan');
+        }
+        return text.replace(
+          /Key highlights from my experience include\s*:/gi,
+          'Poin utama dari pengalaman saya meliputi:',
+        );
+      };
 
       return {
         detectedRole: boundText(parsed.detectedRole, 160) || reqData.targetRole || 'Candidate',
@@ -678,42 +712,48 @@ STRICT RULES:
           typeof parsed.matchScore === 'number'
             ? Math.max(0, Math.min(100, Math.round(parsed.matchScore)))
             : 82,
-        agentSummary: boundText(parsed.agentSummary, 900),
+        agentSummary: normalizeMixedLang(boundText(parsed.agentSummary, 900)),
         matchedHighlights: Array.isArray(parsed.matchedHighlights)
           ? parsed.matchedHighlights
               .slice(0, 6)
               .map((m) => ({
-                requirement: boundText(m?.requirement, 220),
-                portfolioEvidence: boundText(m?.portfolioEvidence, 320),
+                requirement: normalizeMixedLang(boundText(m?.requirement, 220)),
+                portfolioEvidence: normalizeMixedLang(boundText(m?.portfolioEvidence, 320)),
               }))
               .filter((m) => m.requirement && m.portfolioEvidence)
           : [],
         selectedProjectTitles: Array.isArray(parsed.selectedProjectTitles)
           ? parsed.selectedProjectTitles.slice(0, 5).map((s) => boundText(s, 150)).filter(Boolean)
           : [],
-        subjectLine: boundText(parsed.subjectLine, 220),
+        subjectLine: normalizeMixedLang(boundText(parsed.subjectLine, 220)),
         dateLine: boundText(parsed.dateLine, 80) || formatTodayDate(detectedLang),
         recipientLines: Array.isArray(parsed.recipientLines)
-          ? parsed.recipientLines.slice(0, 5).map((s) => boundText(s, 160)).filter(Boolean)
+          ? parsed.recipientLines
+              .slice(0, 5)
+              .map((s) => normalizeMixedLang(boundText(s, 160)))
+              .filter(Boolean)
           : [reqData.hiringManager || (detectedLang === 'en' ? 'Hiring Committee' : 'Tim Rekrutmen')],
         salutation:
           boundText(parsed.salutation, 160) ||
           (detectedLang === 'en' ? 'Dear Hiring Committee,' : 'Yth. Tim Rekrutmen,'),
-        openingParagraph: boundText(parsed.openingParagraph, 2000),
-        highlightsIntroParagraph: boundText(parsed.highlightsIntroParagraph, 1200),
+        openingParagraph: normalizeMixedLang(boundText(parsed.openingParagraph, 2000)),
+        highlightsIntroParagraph: normalizeMixedLang(boundText(parsed.highlightsIntroParagraph, 1200)),
         experienceHighlights: Array.isArray(parsed.experienceHighlights)
           ? parsed.experienceHighlights
               .slice(0, 6)
               .map((h) => ({
-                title: boundText(h?.title, 120).replace(/:+$/, ''),
-                description: boundText(h?.description, 900),
+                title: normalizeMixedLang(boundText(h?.title, 120)).replace(/:+$/, ''),
+                description: normalizeMixedLang(boundText(h?.description, 900)),
               }))
               .filter((h) => h.title && h.description)
           : [],
         bodyParagraphs: Array.isArray(parsed.bodyParagraphs)
-          ? parsed.bodyParagraphs.slice(0, 5).map((s) => boundText(s, 2200)).filter(Boolean)
+          ? parsed.bodyParagraphs
+              .slice(0, 5)
+              .map((s) => normalizeMixedLang(boundText(s, 2200)))
+              .filter(Boolean)
           : [],
-        closingParagraph: boundText(parsed.closingParagraph, 1500),
+        closingParagraph: normalizeMixedLang(boundText(parsed.closingParagraph, 1500)),
         signOff: boundText(parsed.signOff, 120) || (detectedLang === 'en' ? 'Sincerely,' : 'Hormat saya,'),
         applicantName: boundText(parsed.applicantName, 120) || reqData.portfolioContext.fullName,
       };

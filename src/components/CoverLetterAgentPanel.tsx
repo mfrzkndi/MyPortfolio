@@ -19,6 +19,11 @@ import {
   DEFAULT_PORTFOLIO_ITEMS,
   DEFAULT_PROFILE_SECTIONS,
 } from '../data/defaultPortfolio';
+import {
+  resolvePortfolioItemsForLanguage,
+  resolveProfileForLanguage,
+  resolveSectionsForLanguage,
+} from '../i18n/localizeContent';
 import type { Language } from '../i18n/translations';
 import type {
   CoverLetterDraft,
@@ -37,6 +42,7 @@ import {
   exportCoverLetterDocx,
   exportCoverLetterPdf,
   formatHeaderContactLine,
+  formatHeaderLocation,
   formatSubjectLine,
   parseInlineBoldSpans,
 } from '../utils/coverLetterExporter';
@@ -187,10 +193,45 @@ export function CoverLetterAgentPanel({
     (import.meta.env.VITE_AI_API_BASE_URL || '').trim(),
   );
 
-  const portfolioContext = useMemo(
-    () => buildPortfolioContext(siteProfile, portfolioList, sectionList),
-    [siteProfile, portfolioList, sectionList],
-  );
+  const targetContextLanguage: Language = useMemo(() => {
+    if (outputLanguage === 'en' || outputLanguage === 'id') {
+      return outputLanguage;
+    }
+    const lower = jobRequirement.toLowerCase();
+    const idHits = (
+      lower.match(
+        /\b(dan|yang|untuk|dengan|kualifikasi|tanggung|jawab|pengalaman|perusahaan|kemampuan|diutamakan|lowongan)\b/g,
+      ) || []
+    ).length;
+    const enHits = (
+      lower.match(
+        /\b(the|and|with|requirements|responsibilities|experience|qualifications|skills|preferred|company|ability)\b/g,
+      ) || []
+    ).length;
+    if (enHits > idHits) return 'en';
+    if (idHits > enHits) return 'id';
+    return lang;
+  }, [outputLanguage, jobRequirement, lang]);
+
+  const portfolioContext = useMemo(() => {
+    const localizedProfile = resolveProfileForLanguage(
+      siteProfile,
+      targetContextLanguage,
+    );
+    const localizedPortfolio = resolvePortfolioItemsForLanguage(
+      portfolioList,
+      targetContextLanguage,
+    );
+    const localizedSections = resolveSectionsForLanguage(
+      sectionList,
+      targetContextLanguage,
+    );
+    return buildPortfolioContext(
+      localizedProfile,
+      localizedPortfolio,
+      localizedSections,
+    );
+  }, [siteProfile, portfolioList, sectionList, targetContextLanguage]);
 
   const callGenerateApi = async (
     payload: CoverLetterGenerateRequest,
@@ -1330,8 +1371,10 @@ export function CoverLetterAgentPanel({
                         <p className="font-bold text-black">
                           {draft.applicantName || siteProfile.fullName}
                         </p>
-                        {siteProfile.location && (
-                          <p className="text-black">{siteProfile.location}</p>
+                        {formatHeaderLocation(siteProfile, draft.detectedLanguage) && (
+                          <p className="text-black">
+                            {formatHeaderLocation(siteProfile, draft.detectedLanguage)}
+                          </p>
                         )}
                         {formatHeaderContactLine(siteProfile) && (
                           <p className="text-black">
