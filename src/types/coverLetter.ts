@@ -68,6 +68,11 @@ export interface CoverLetterMatchItem {
   portfolioEvidence: string;
 }
 
+export interface CoverLetterExperienceHighlight {
+  title: string;
+  description: string;
+}
+
 export interface CoverLetterDraft {
   detectedRole: string;
   detectedCompany: string;
@@ -81,6 +86,8 @@ export interface CoverLetterDraft {
   recipientLines: string[];
   salutation: string;
   openingParagraph: string;
+  highlightsIntroParagraph: string;
+  experienceHighlights: CoverLetterExperienceHighlight[];
   bodyParagraphs: string[];
   closingParagraph: string;
   signOff: string;

@@ -1,38 +1,98 @@
-import { BorderStyle, Document, Packer, Paragraph, TextRun } from 'docx';
+import { AlignmentType, Document, Packer, Paragraph, TextRun } from 'docx';
 import { jsPDF } from 'jspdf';
-import type { CoverLetterDraft } from '../types/coverLetter';
+import type {
+  CoverLetterDraft,
+  CoverLetterExperienceHighlight,
+} from '../types/coverLetter';
 import type { SiteProfile } from '../types/portfolio';
+
+export interface RichTextSpan {
+  text: string;
+  bold: boolean;
+}
+
+export function stripInlineBoldMarkers(raw: string): string {
+  return raw.replace(/\*\*(.+?)\*\*/g, '$1');
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function parseInlineBoldSpans(
+  raw: string,
+  autoBoldPhrase?: string,
+): RichTextSpan[] {
+  let source = raw.trim();
+  if (!source) return [];
+
+  // If no explicit **bold** markers exist and autoBoldPhrase is supplied, bold its first match.
+  if (
+    autoBoldPhrase &&
+    autoBoldPhrase.trim().length >= 3 &&
+    !source.includes('**')
+  ) {
+    const cleanPhrase = autoBoldPhrase.trim();
+    const regex = new RegExp(`(${escapeRegExp(cleanPhrase)})`, 'i');
+    if (regex.test(source)) {
+      source = source.replace(regex, '**$1**');
+    }
+  }
+
+  const spans: RichTextSpan[] = [];
+  const tokenRegex = /\*\*(.+?)\*\*/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = tokenRegex.exec(source)) !== null) {
+    if (match.index > lastIndex) {
+      spans.push({ text: source.slice(lastIndex, match.index), bold: false });
+    }
+    if (match[1]) {
+      spans.push({ text: match[1], bold: true });
+    }
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < source.length) {
+    spans.push({ text: source.slice(lastIndex), bold: false });
+  }
+
+  return spans.length > 0 ? spans : [{ text: source, bold: false }];
+}
 
 function sanitizePdfText(raw: string): string {
   return raw
-    .replace(/[\u2013\u2014]/g, '-')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201C\u201D]/g, '"')
     .replace(/\u00D7/g, 'x')
     .replace(/\u00B7/g, ' | ')
-    .replace(/\s*\|\s*/g, ' | ')
-    .replace(/[^\x20-\x7E\xA0-\xFF\u2022\n]/g, ' ')
+    .replace(
+      /[^\x20-\x7E\xA0-\xFF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\n]/g,
+      ' ',
+    )
     .replace(/[ \t]{2,}/g, ' ')
     .trim();
 }
 
-function formatContactParts(profile: SiteProfile): string[] {
+export function formatHeaderContactLine(profile: SiteProfile): string {
   const cleanLinkedin = profile.linkedinUrl
     .trim()
     .replace(/^https?:\/\/(www\.)?/i, '')
     .replace(/\/$/, '');
-  return [profile.location, profile.phoneDisplay, profile.publicEmail, cleanLinkedin]
+  return [profile.phoneDisplay, profile.publicEmail, cleanLinkedin]
     .map((part) => part.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .join(' | ');
 }
 
-function formatSubjectLine(draft: CoverLetterDraft): string {
-  const subject = draft.subjectLine.trim();
+export function formatSubjectLine(draft: CoverLetterDraft): string {
+  const subject = stripInlineBoldMarkers(draft.subjectLine).trim();
   if (!subject) return '';
   if (/^(subject|re|perihal)\s*:/i.test(subject)) {
     return subject;
   }
-  return draft.detectedLanguage === 'en' ? `Subject: ${subject}` : `Perihal: ${subject}`;
+  return draft.detectedLanguage === 'en'
+    ? `Subject: ${subject}`
+    : `Perihal: ${subject}`;
 }
 
 function slugPart(raw: string, fallback: string): string {
@@ -55,16 +115,32 @@ export function buildSafeCoverLetterFilename(
   return `Cover_Letter_${company}_${role}_${langSuffix}.${ext}`;
 }
 
+function getNormalizedHighlights(
+  draft: CoverLetterDraft,
+): CoverLetterExperienceHighlight[] {
+  if (!Array.isArray(draft.experienceHighlights)) return [];
+  return draft.experienceHighlights
+    .map((item) => ({
+      title: stripInlineBoldMarkers(item?.title || '')
+        .trim()
+        .replace(/:+$/, ''),
+      description: (item?.description || '').trim(),
+    }))
+    .filter((item) => item.title && item.description);
+}
+
 export function buildCoverLetterPlainText(
   draft: CoverLetterDraft,
   profile: SiteProfile,
 ): string {
   const applicant = (draft.applicantName || profile.fullName).trim();
-  const contactParts = formatContactParts(profile);
+  const locationLine = profile.location.trim();
+  const contactLine = formatHeaderContactLine(profile);
   const subject = formatSubjectLine(draft);
+  const highlights = getNormalizedHighlights(draft);
 
   const blocks: string[] = [];
-  blocks.push([applicant, profile.roleTitle.trim(), contactParts.join(' | ')].filter(Boolean).join('\n'));
+  blocks.push([applicant, locationLine, contactLine].filter(Boolean).join('\n'));
 
   if (draft.dateLine.trim()) {
     blocks.push(draft.dateLine.trim());
@@ -79,24 +155,61 @@ export function buildCoverLetterPlainText(
     blocks.push(subject);
   }
 
-  if (draft.salutation.trim()) {
+  const openingClean = stripInlineBoldMarkers(draft.openingParagraph).trim();
+  if (draft.salutation.trim() && openingClean) {
+    blocks.push(`${draft.salutation.trim()}\n${openingClean}`);
+  } else if (draft.salutation.trim()) {
     blocks.push(draft.salutation.trim());
+  } else if (openingClean) {
+    blocks.push(openingClean);
   }
 
-  const paragraphs = [
-    draft.openingParagraph.trim(),
-    ...draft.bodyParagraphs.map((p) => p.trim()),
-    draft.closingParagraph.trim(),
-  ].filter(Boolean);
+  const introHighlights = stripInlineBoldMarkers(
+    draft.highlightsIntroParagraph || '',
+  ).trim();
+  if (introHighlights && highlights.length > 0) {
+    const bulletLines = highlights
+      .map((h) => `• ${h.title}: ${stripInlineBoldMarkers(h.description)}`)
+      .join('\n');
+    blocks.push(`${introHighlights}\n${bulletLines}`);
+  } else {
+    if (introHighlights) blocks.push(introHighlights);
+    if (highlights.length > 0) {
+      blocks.push(
+        highlights
+          .map((h) => `• ${h.title}: ${stripInlineBoldMarkers(h.description)}`)
+          .join('\n'),
+      );
+    }
+  }
 
-  blocks.push(...paragraphs);
+  draft.bodyParagraphs
+    .map((p) => stripInlineBoldMarkers(p).trim())
+    .filter(Boolean)
+    .forEach((p) => blocks.push(p));
+
+  const closingClean = stripInlineBoldMarkers(draft.closingParagraph).trim();
+  if (closingClean) {
+    blocks.push(closingClean);
+  }
 
   const closingLines = [draft.signOff.trim(), applicant].filter(Boolean);
   if (closingLines.length > 0) {
-    blocks.push(closingLines.join('\n\n'));
+    blocks.push(closingLines.join('\n'));
   }
 
   return blocks.join('\n\n');
+}
+
+interface WordSegment {
+  text: string;
+  bold: boolean;
+  width: number;
+}
+
+interface WordGroup {
+  segments: WordSegment[];
+  totalWidth: number;
 }
 
 export function exportCoverLetterPdf(
@@ -110,178 +223,313 @@ export function exportCoverLetterPdf(
     compress: true,
   });
 
-  const pageWidth = doc.internal.pageSize.getWidth(); // 210
-  const pageHeight = doc.internal.pageSize.getHeight(); // 297
-  const marginX = 20;
-  const marginTop = 18;
-  const marginBottom = 18;
-  const contentWidth = pageWidth - marginX * 2; // 170
+  const pageWidth = doc.internal.pageSize.getWidth(); // 210 mm
+  const pageHeight = doc.internal.pageSize.getHeight(); // 297 mm
+  const margin = 25.4; // Standard 1-inch margin matching reference PDF
+  const contentWidth = pageWidth - margin * 2; // 159.2 mm
+  const fontSize = 11;
+  const lineHeightMm = 4.7;
+  const tightLineHeightMm = 4.55;
+  const paragraphGapMm = 4.5;
 
-  let y = marginTop;
+  let y = margin;
 
   const ensureSpace = (neededMm: number) => {
-    if (y + neededMm > pageHeight - marginBottom) {
+    if (y + neededMm > pageHeight - margin) {
       doc.addPage();
-      y = marginTop;
+      y = margin;
     }
   };
 
-  const drawWrapped = (
+  const drawSimpleLine = (
     text: string,
     opts?: {
-      fontSize?: number;
-      fontStyle?: 'normal' | 'bold' | 'italic';
-      color?: [number, number, number];
-      lineHeightMm?: number;
+      bold?: boolean;
+      lineHeight?: number;
       afterMm?: number;
+      maxWidth?: number;
+      x?: number;
     },
   ) => {
     const clean = sanitizePdfText(text);
     if (!clean) return;
-    const fontSize = opts?.fontSize ?? 10;
-    const fontStyle = opts?.fontStyle ?? 'normal';
-    const [r, g, b] = opts?.color ?? [31, 41, 55];
-    const lineHeight = opts?.lineHeightMm ?? 4.8;
+    const x = opts?.x ?? margin;
+    const maxW = opts?.maxWidth ?? contentWidth;
+    const lh = opts?.lineHeight ?? lineHeightMm;
 
-    doc.setFont('helvetica', fontStyle);
+    doc.setFont('times', opts?.bold ? 'bold' : 'normal');
     doc.setFontSize(fontSize);
-    doc.setTextColor(r, g, b);
+    doc.setTextColor(0, 0, 0);
 
-    const lines = doc.splitTextToSize(clean, contentWidth) as string[];
+    const lines = doc.splitTextToSize(clean, maxW) as string[];
     for (const line of lines) {
-      ensureSpace(lineHeight + 1);
-      doc.text(line, marginX, y);
-      y += lineHeight;
+      ensureSpace(lh);
+      doc.text(line, x, y);
+      y += lh;
     }
     if (opts?.afterMm) {
       y += opts.afterMm;
     }
   };
 
+  const drawRichParagraph = (
+    spans: RichTextSpan[],
+    opts?: {
+      x?: number;
+      maxWidth?: number;
+      align?: 'left' | 'justify';
+      lineHeight?: number;
+      afterMm?: number;
+      bulletMarker?: { x: number; char: string };
+    },
+  ) => {
+    const x = opts?.x ?? margin;
+    const maxW = opts?.maxWidth ?? contentWidth;
+    const align = opts?.align ?? 'justify';
+    const lh = opts?.lineHeight ?? lineHeightMm;
+
+    doc.setFontSize(fontSize);
+    doc.setTextColor(0, 0, 0);
+    doc.setFont('times', 'normal');
+    const baseSpaceWidth = doc.getTextWidth(' ');
+
+    // Tokenize rich spans into whitespace-separated WordGroups (preserving inline bold boundaries)
+    const words: WordGroup[] = [];
+    let currentSegments: WordSegment[] = [];
+
+    const flushWord = () => {
+      if (currentSegments.length === 0) return;
+      const totalWidth = currentSegments.reduce((sum, s) => sum + s.width, 0);
+      words.push({ segments: currentSegments, totalWidth });
+      currentSegments = [];
+    };
+
+    for (const span of spans) {
+      const cleanSpanText = span.text
+        .replace(/\u00D7/g, 'x')
+        .replace(/\u00B7/g, ' | ')
+        .replace(
+          /[^\x20-\x7E\xA0-\xFF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\n]/g,
+          ' ',
+        )
+        .replace(/[ \t\n]+/g, ' ');
+
+      if (!cleanSpanText) continue;
+
+      doc.setFont('times', span.bold ? 'bold' : 'normal');
+      const parts = cleanSpanText.split(/( )/);
+      for (const part of parts) {
+        if (!part) continue;
+        if (part === ' ') {
+          flushWord();
+        } else {
+          currentSegments.push({
+            text: part,
+            bold: span.bold,
+            width: doc.getTextWidth(part),
+          });
+        }
+      }
+    }
+    flushWord();
+
+    if (words.length === 0) return;
+
+    // Greedy wrap WordGroups to maxW
+    const lines: WordGroup[][] = [];
+    let currentLine: WordGroup[] = [];
+    let currentLineWidth = 0;
+
+    for (const word of words) {
+      const neededWidth =
+        currentLine.length === 0
+          ? word.totalWidth
+          : currentLineWidth + baseSpaceWidth + word.totalWidth;
+
+      if (currentLine.length > 0 && neededWidth > maxW) {
+        lines.push(currentLine);
+        currentLine = [word];
+        currentLineWidth = word.totalWidth;
+      } else {
+        currentLine.push(word);
+        currentLineWidth = neededWidth;
+      }
+    }
+    if (currentLine.length > 0) {
+      lines.push(currentLine);
+    }
+
+    lines.forEach((line, lineIdx) => {
+      ensureSpace(lh);
+
+      if (lineIdx === 0 && opts?.bulletMarker) {
+        doc.setFont('times', 'normal');
+        doc.setFontSize(fontSize);
+        doc.setTextColor(0, 0, 0);
+        doc.text(opts.bulletMarker.char, opts.bulletMarker.x, y);
+      }
+
+      const isLastLine = lineIdx === lines.length - 1;
+      const canJustify = align === 'justify' && !isLastLine && line.length > 1;
+      const wordsSumWidth = line.reduce((sum, w) => sum + w.totalWidth, 0);
+      const rawGap = canJustify
+        ? (maxW - wordsSumWidth) / (line.length - 1)
+        : baseSpaceWidth;
+      const gap =
+        canJustify && rawGap > baseSpaceWidth * 4.5 ? baseSpaceWidth : rawGap;
+
+      let cursorX = x;
+      for (const word of line) {
+        for (const seg of word.segments) {
+          doc.setFont('times', seg.bold ? 'bold' : 'normal');
+          doc.text(seg.text, cursorX, y);
+          cursorX += seg.width;
+        }
+        cursorX += gap;
+      }
+
+      y += lh;
+    });
+
+    if (opts?.afterMm) {
+      y += opts.afterMm;
+    }
+  };
+
   const applicant = (draft.applicantName || profile.fullName).trim();
+  const locationLine = profile.location.trim();
+  const contactLine = formatHeaderContactLine(profile);
 
-  // Header
-  drawWrapped(applicant.toUpperCase(), {
-    fontSize: 15,
-    fontStyle: 'bold',
-    color: [17, 24, 39],
-    lineHeightMm: 6.2,
-  });
-
-  if (profile.roleTitle.trim()) {
-    drawWrapped(profile.roleTitle, {
-      fontSize: 10,
-      fontStyle: 'normal',
-      color: [55, 65, 81],
-      lineHeightMm: 4.5,
+  // 1. Header Block (Left-aligned, 11pt Times New Roman, pure black, NO border rule)
+  drawSimpleLine(applicant, { bold: true, lineHeight: tightLineHeightMm });
+  if (locationLine) {
+    drawSimpleLine(locationLine, { lineHeight: tightLineHeightMm });
+  }
+  if (contactLine) {
+    drawSimpleLine(contactLine, {
+      lineHeight: tightLineHeightMm,
+      afterMm: paragraphGapMm,
     });
+  } else {
+    y += paragraphGapMm;
   }
 
-  const contactParts = formatContactParts(profile);
-  if (contactParts.length > 0) {
-    drawWrapped(contactParts.join('  |  '), {
-      fontSize: 8.8,
-      fontStyle: 'normal',
-      color: [75, 85, 99],
-      lineHeightMm: 4.1,
-    });
-  }
-
-  y += 1.5;
-  doc.setDrawColor(17, 24, 39);
-  doc.setLineWidth(0.45);
-  doc.line(marginX, y, pageWidth - marginX, y);
-  y += 7;
-
-  // Date
+  // 2. Date Line
   if (draft.dateLine.trim()) {
-    drawWrapped(draft.dateLine, {
-      fontSize: 9.8,
-      color: [75, 85, 99],
-      lineHeightMm: 4.5,
-      afterMm: 4.5,
+    drawSimpleLine(draft.dateLine, {
+      lineHeight: tightLineHeightMm,
+      afterMm: paragraphGapMm,
     });
   }
 
-  // Recipient block
+  // 3. Recipient Block (Line 0 bold, lines 1+ normal)
   const recipients = draft.recipientLines.map((l) => l.trim()).filter(Boolean);
   if (recipients.length > 0) {
     recipients.forEach((line, idx) => {
-      drawWrapped(line, {
-        fontSize: 10,
-        fontStyle: idx === 0 ? 'bold' : 'normal',
-        color: [17, 24, 39],
-        lineHeightMm: 4.6,
+      drawSimpleLine(line, {
+        bold: idx === 0,
+        lineHeight: tightLineHeightMm,
+        afterMm: idx === recipients.length - 1 ? paragraphGapMm : 0,
       });
     });
-    y += 4.5;
   }
 
-  // Subject
+  // 4. Subject Line (Bold entire line)
   const subject = formatSubjectLine(draft);
   if (subject) {
-    drawWrapped(subject, {
-      fontSize: 10.2,
-      fontStyle: 'bold',
-      color: [17, 24, 39],
-      lineHeightMm: 4.8,
-      afterMm: 4.5,
+    drawSimpleLine(subject, {
+      bold: true,
+      lineHeight: lineHeightMm,
+      afterMm: paragraphGapMm,
     });
   }
 
-  // Salutation
+  // 5. Salutation (Normal, flows tightly into opening paragraph matching reference)
   if (draft.salutation.trim()) {
-    drawWrapped(draft.salutation, {
-      fontSize: 10,
-      fontStyle: 'normal',
-      color: [17, 24, 39],
-      lineHeightMm: 4.8,
-      afterMm: 3.5,
+    drawSimpleLine(draft.salutation, {
+      lineHeight: lineHeightMm,
+      afterMm: 0.4,
     });
   }
 
-  // Body paragraphs
-  const paragraphs = [
-    draft.openingParagraph.trim(),
-    ...draft.bodyParagraphs.map((p) => p.trim()),
-    draft.closingParagraph.trim(),
-  ].filter(Boolean);
+  // 6. Opening Paragraph (Justified, auto-bolds target role)
+  if (draft.openingParagraph.trim()) {
+    drawRichParagraph(
+      parseInlineBoldSpans(draft.openingParagraph, draft.detectedRole),
+      { align: 'justify', afterMm: paragraphGapMm },
+    );
+  }
 
-  paragraphs.forEach((para) => {
-    drawWrapped(para, {
-      fontSize: 10,
-      fontStyle: 'normal',
-      color: [31, 41, 55],
-      lineHeightMm: 4.8,
-      afterMm: 3.6,
+  // 7. Highlights Intro + Bullet Highlights
+  const highlights = getNormalizedHighlights(draft);
+  const introHighlights = (draft.highlightsIntroParagraph || '').trim();
+  if (introHighlights) {
+    drawRichParagraph(parseInlineBoldSpans(introHighlights), {
+      align: 'justify',
+      afterMm: highlights.length > 0 ? 1.5 : paragraphGapMm,
     });
-  });
+  }
 
-  // Sign-off
-  ensureSpace(22);
-  y += 2;
+  if (highlights.length > 0) {
+    const bulletCharX = margin + 6.35; // 0.25 in indent
+    const bulletTextX = margin + 12.7; // 0.50 in indent
+    const bulletWidth = contentWidth - 12.7;
+
+    highlights.forEach((item, idx) => {
+      const spans: RichTextSpan[] = [
+        { text: `${item.title}:`, bold: true },
+        { text: ' ', bold: false },
+        ...parseInlineBoldSpans(item.description),
+      ];
+      drawRichParagraph(spans, {
+        x: bulletTextX,
+        maxWidth: bulletWidth,
+        align: 'justify',
+        bulletMarker: { x: bulletCharX, char: '\u2022' },
+        afterMm: idx === highlights.length - 1 ? paragraphGapMm : 1.6,
+      });
+    });
+  }
+
+  // 8. Closing Alignment Paragraph(s)
+  draft.bodyParagraphs
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .forEach((para) => {
+      drawRichParagraph(parseInlineBoldSpans(para), {
+        align: 'justify',
+        afterMm: paragraphGapMm,
+      });
+    });
+
+  // 9. Final Closing Paragraph
+  if (draft.closingParagraph.trim()) {
+    drawRichParagraph(parseInlineBoldSpans(draft.closingParagraph), {
+      align: 'justify',
+      afterMm: paragraphGapMm,
+    });
+  }
+
+  // 10. Sign-off (Normal) immediately followed by Bold Applicant Name
+  ensureSpace(lineHeightMm * 2 + 1);
   if (draft.signOff.trim()) {
-    drawWrapped(draft.signOff, {
-      fontSize: 10,
-      fontStyle: 'normal',
-      color: [31, 41, 55],
-      lineHeightMm: 4.8,
-      afterMm: 9,
+    drawSimpleLine(draft.signOff, {
+      lineHeight: tightLineHeightMm,
+      afterMm: 0,
     });
   }
-
-  drawWrapped(applicant, {
-    fontSize: 10.2,
-    fontStyle: 'bold',
-    color: [17, 24, 39],
-    lineHeightMm: 4.8,
+  drawSimpleLine(applicant, {
+    bold: true,
+    lineHeight: tightLineHeightMm,
   });
 
   doc.setProperties({
-    title: sanitizePdfText(`Cover Letter - ${draft.detectedRole} (${draft.detectedCompany})`),
-    subject: sanitizePdfText(draft.subjectLine),
+    title: sanitizePdfText(
+      `Cover Letter - ${draft.detectedRole} (${draft.detectedCompany})`,
+    ),
+    subject: sanitizePdfText(subject || draft.subjectLine),
     author: sanitizePdfText(applicant),
-    creator: 'Cover Letter AI Generator',
+    creator: 'Cover Letter Generator',
   });
 
   const filename = buildSafeCoverLetterFilename(draft, 'pdf');
@@ -289,49 +537,65 @@ export function exportCoverLetterPdf(
   return filename;
 }
 
+function toDocxTextRuns(
+  spans: RichTextSpan[],
+  font: string,
+  size: number,
+  color: string,
+): TextRun[] {
+  return spans.map(
+    (s) =>
+      new TextRun({
+        text: s.text,
+        bold: s.bold,
+        size,
+        color,
+        font,
+      }),
+  );
+}
+
 export async function exportCoverLetterDocx(
   draft: CoverLetterDraft,
   profile: SiteProfile,
 ): Promise<string> {
   const applicant = (draft.applicantName || profile.fullName).trim();
-  const contactParts = formatContactParts(profile);
+  const locationLine = profile.location.trim();
+  const contactLine = formatHeaderContactLine(profile);
   const subject = formatSubjectLine(draft);
   const recipients = draft.recipientLines.map((l) => l.trim()).filter(Boolean);
-  const paragraphs = [
-    draft.openingParagraph.trim(),
-    ...draft.bodyParagraphs.map((p) => p.trim()),
-    draft.closingParagraph.trim(),
-  ].filter(Boolean);
+  const highlights = getNormalizedHighlights(draft);
 
-  const font = 'Calibri';
+  const font = 'Times New Roman';
+  const size = 22; // Uniform 11pt across entire document matching reference PDF
+  const color = '000000';
   const children: Paragraph[] = [];
 
-  // Applicant Name
+  // 1. Header: Bold Name, Location, Contact (NO uppercase, NO divider line, NO roleTitle)
   children.push(
     new Paragraph({
-      spacing: { after: 60 },
+      spacing: { line: 260, after: 0 },
       children: [
         new TextRun({
-          text: applicant.toUpperCase(),
+          text: applicant,
           bold: true,
-          size: 30, // 15pt
-          color: '111827',
+          size,
+          color,
           font,
         }),
       ],
     }),
   );
 
-  // Role Title
-  if (profile.roleTitle.trim()) {
+  if (locationLine) {
     children.push(
       new Paragraph({
-        spacing: { after: 50 },
+        spacing: { line: 260, after: contactLine ? 0 : 240 },
         children: [
           new TextRun({
-            text: profile.roleTitle.trim(),
-            size: 21, // 10.5pt
-            color: '374151',
+            text: locationLine,
+            size,
+            color,
             font,
           }),
         ],
@@ -339,39 +603,32 @@ export async function exportCoverLetterDocx(
     );
   }
 
-  // Contact Bar with subtle bottom divider
-  children.push(
-    new Paragraph({
-      spacing: { after: 260 },
-      border: {
-        bottom: {
-          color: '111827',
-          space: 6,
-          style: BorderStyle.SINGLE,
-          size: 8,
-        },
-      },
-      children: [
-        new TextRun({
-          text: contactParts.join('  |  '),
-          size: 18, // 9pt
-          color: '4B5563',
-          font,
-        }),
-      ],
-    }),
-  );
+  if (contactLine) {
+    children.push(
+      new Paragraph({
+        spacing: { line: 260, after: 240 },
+        children: [
+          new TextRun({
+            text: contactLine,
+            size,
+            color,
+            font,
+          }),
+        ],
+      }),
+    );
+  }
 
-  // Date
+  // 2. Date
   if (draft.dateLine.trim()) {
     children.push(
       new Paragraph({
-        spacing: { after: 200 },
+        spacing: { line: 260, after: 240 },
         children: [
           new TextRun({
             text: draft.dateLine.trim(),
-            size: 21,
-            color: '4B5563',
+            size,
+            color,
             font,
           }),
         ],
@@ -379,18 +636,18 @@ export async function exportCoverLetterDocx(
     );
   }
 
-  // Recipient block
+  // 3. Recipient Block
   if (recipients.length > 0) {
     recipients.forEach((line, idx) => {
       children.push(
         new Paragraph({
-          spacing: { after: idx === recipients.length - 1 ? 220 : 40 },
+          spacing: { line: 260, after: idx === recipients.length - 1 ? 240 : 0 },
           children: [
             new TextRun({
               text: line,
               bold: idx === 0,
-              size: 21,
-              color: '111827',
+              size,
+              color,
               font,
             }),
           ],
@@ -399,17 +656,17 @@ export async function exportCoverLetterDocx(
     });
   }
 
-  // Subject line
+  // 4. Subject Line
   if (subject) {
     children.push(
       new Paragraph({
-        spacing: { after: 220 },
+        spacing: { line: 260, after: 240 },
         children: [
           new TextRun({
             text: subject,
             bold: true,
-            size: 22, // 11pt
-            color: '111827',
+            size,
+            color,
             font,
           }),
         ],
@@ -417,16 +674,16 @@ export async function exportCoverLetterDocx(
     );
   }
 
-  // Salutation
+  // 5. Salutation (directly above opening paragraph)
   if (draft.salutation.trim()) {
     children.push(
       new Paragraph({
-        spacing: { after: 180 },
+        spacing: { line: 276, after: 20 },
         children: [
           new TextRun({
             text: draft.salutation.trim(),
-            size: 21,
-            color: '111827',
+            size,
+            color,
             font,
           }),
         ],
@@ -434,33 +691,115 @@ export async function exportCoverLetterDocx(
     );
   }
 
-  // Body paragraphs
-  paragraphs.forEach((para) => {
+  // 6. Opening Paragraph (Justified)
+  if (draft.openingParagraph.trim()) {
     children.push(
       new Paragraph({
-        spacing: { line: 276, after: 180 },
+        alignment: AlignmentType.JUSTIFIED,
+        spacing: { line: 276, after: 220 },
+        children: toDocxTextRuns(
+          parseInlineBoldSpans(draft.openingParagraph, draft.detectedRole),
+          font,
+          size,
+          color,
+        ),
+      }),
+    );
+  }
+
+  // 7. Highlights Intro + Hanging-Indent Bullets
+  const introHighlights = (draft.highlightsIntroParagraph || '').trim();
+  if (introHighlights) {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        spacing: { line: 276, after: highlights.length > 0 ? 80 : 220 },
+        children: toDocxTextRuns(
+          parseInlineBoldSpans(introHighlights),
+          font,
+          size,
+          color,
+        ),
+      }),
+    );
+  }
+
+  highlights.forEach((item, idx) => {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        indent: { left: 720, hanging: 360 },
+        spacing: { line: 276, after: idx === highlights.length - 1 ? 220 : 80 },
         children: [
           new TextRun({
-            text: para,
-            size: 21,
-            color: '1F2937',
+            text: '\u2022\t',
+            size,
+            color,
             font,
           }),
+          new TextRun({
+            text: `${item.title}: `,
+            bold: true,
+            size,
+            color,
+            font,
+          }),
+          ...toDocxTextRuns(
+            parseInlineBoldSpans(item.description),
+            font,
+            size,
+            color,
+          ),
         ],
       }),
     );
   });
 
-  // Sign-off & Name
+  // 8. Closing Alignment Paragraph(s)
+  draft.bodyParagraphs
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .forEach((para) => {
+      children.push(
+        new Paragraph({
+          alignment: AlignmentType.JUSTIFIED,
+          spacing: { line: 276, after: 220 },
+          children: toDocxTextRuns(
+            parseInlineBoldSpans(para),
+            font,
+            size,
+            color,
+          ),
+        }),
+      );
+    });
+
+  // 9. Final Closing Paragraph
+  if (draft.closingParagraph.trim()) {
+    children.push(
+      new Paragraph({
+        alignment: AlignmentType.JUSTIFIED,
+        spacing: { line: 276, after: 220 },
+        children: toDocxTextRuns(
+          parseInlineBoldSpans(draft.closingParagraph),
+          font,
+          size,
+          color,
+        ),
+      }),
+    );
+  }
+
+  // 10. Sign-off immediately followed by Bold Applicant Name
   if (draft.signOff.trim()) {
     children.push(
       new Paragraph({
-        spacing: { before: 120, after: 440 },
+        spacing: { line: 260, after: 0 },
         children: [
           new TextRun({
             text: draft.signOff.trim(),
-            size: 21,
-            color: '1F2937',
+            size,
+            color,
             font,
           }),
         ],
@@ -470,13 +809,13 @@ export async function exportCoverLetterDocx(
 
   children.push(
     new Paragraph({
-      spacing: { after: 0 },
+      spacing: { line: 260, after: 0 },
       children: [
         new TextRun({
           text: applicant,
           bold: true,
-          size: 22,
-          color: '111827',
+          size,
+          color,
           font,
         }),
       ],
@@ -486,7 +825,7 @@ export async function exportCoverLetterDocx(
   const doc = new Document({
     creator: applicant,
     title: `Cover Letter - ${draft.detectedRole} (${draft.detectedCompany})`,
-    description: draft.subjectLine,
+    description: subject || draft.subjectLine,
     sections: [
       {
         properties: {

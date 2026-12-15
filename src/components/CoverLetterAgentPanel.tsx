@@ -9,9 +9,11 @@ import {
   FileSpreadsheet,
   FileText,
   Info,
+  Plus,
   RefreshCw,
   ShieldAlert,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import {
   DEFAULT_PORTFOLIO_ITEMS,
@@ -34,6 +36,9 @@ import {
   buildCoverLetterPlainText,
   exportCoverLetterDocx,
   exportCoverLetterPdf,
+  formatHeaderContactLine,
+  formatSubjectLine,
+  parseInlineBoldSpans,
 } from '../utils/coverLetterExporter';
 import { generateTemplateCoverLetter } from '../utils/coverLetterTemplateGenerator';
 
@@ -1122,7 +1127,7 @@ export function CoverLetterAgentPanel({
                         {lang === 'id' ? 'Paragraf Pembuka' : 'Opening Paragraph'}
                       </span>
                       <textarea
-                        rows={3}
+                        rows={4}
                         value={draft.openingParagraph}
                         onChange={(e) =>
                           setDraft({ ...draft, openingParagraph: e.target.value })
@@ -1131,16 +1136,136 @@ export function CoverLetterAgentPanel({
                       />
                     </label>
 
+                    <label className="block space-y-1 text-xs">
+                      <span className="font-medium text-slate-700 dark:text-slate-300">
+                        {lang === 'id'
+                          ? 'Paragraf Pengantar Poin Pengalaman'
+                          : 'Highlights Bridge Paragraph'}
+                      </span>
+                      <textarea
+                        rows={3}
+                        value={draft.highlightsIntroParagraph || ''}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            highlightsIntroParagraph: e.target.value,
+                          })
+                        }
+                        className={inputCls}
+                      />
+                    </label>
+
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                          {lang === 'id'
+                            ? 'Poin Utama Pengalaman (Bullet Highlights)'
+                            : 'Experience Bullet Highlights'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraft({
+                              ...draft,
+                              experienceHighlights: [
+                                ...(draft.experienceHighlights || []),
+                                {
+                                  title:
+                                    lang === 'id'
+                                      ? 'Kompetensi Utama'
+                                      : 'Key Competency',
+                                  description: '',
+                                },
+                              ],
+                            })
+                          }
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                        >
+                          <Plus className="w-3 h-3" aria-hidden="true" />
+                          <span>
+                            {lang === 'id' ? 'Tambah Poin' : 'Add Highlight'}
+                          </span>
+                        </button>
+                      </div>
+
+                      {(draft.experienceHighlights || []).map((item, idx) => (
+                        <div
+                          key={idx}
+                          className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                              {lang === 'id'
+                                ? `Poin ${idx + 1}`
+                                : `Highlight ${idx + 1}`}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDraft({
+                                  ...draft,
+                                  experienceHighlights: (
+                                    draft.experienceHighlights || []
+                                  ).filter((_, i) => i !== idx),
+                                })
+                              }
+                              className="inline-flex items-center gap-1 text-[11px] text-red-600 dark:text-red-400 hover:underline cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" aria-hidden="true" />
+                              <span>{lang === 'id' ? 'Hapus' : 'Remove'}</span>
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            value={item.title}
+                            onChange={(e) => {
+                              const next = [
+                                ...(draft.experienceHighlights || []),
+                              ];
+                              next[idx] = { ...item, title: e.target.value };
+                              setDraft({ ...draft, experienceHighlights: next });
+                            }}
+                            placeholder={
+                              lang === 'id'
+                                ? 'Judul Poin (Tebal)'
+                                : 'Bold Lead-in Title'
+                            }
+                            className={inputCls}
+                          />
+                          <textarea
+                            rows={3}
+                            value={item.description}
+                            onChange={(e) => {
+                              const next = [
+                                ...(draft.experienceHighlights || []),
+                              ];
+                              next[idx] = {
+                                ...item,
+                                description: e.target.value,
+                              };
+                              setDraft({ ...draft, experienceHighlights: next });
+                            }}
+                            placeholder={
+                              lang === 'id'
+                                ? 'Uraian bukti pengalaman & dampak...'
+                                : 'Concise evidence & impact description...'
+                            }
+                            className={inputCls}
+                          />
+                        </div>
+                      ))}
+                    </div>
+
                     <div className="space-y-3">
                       {draft.bodyParagraphs.map((para, idx) => (
                         <label key={idx} className="block space-y-1 text-xs">
                           <span className="font-medium text-slate-700 dark:text-slate-300">
                             {lang === 'id'
-                              ? `Paragraf Isi ${idx + 1}`
-                              : `Body Paragraph ${idx + 1}`}
+                              ? `Paragraf Kesesuaian & Komitmen ${draft.bodyParagraphs.length > 1 ? idx + 1 : ''}`
+                              : `Alignment Paragraph ${draft.bodyParagraphs.length > 1 ? idx + 1 : ''}`}
                           </span>
                           <textarea
-                            rows={4}
+                            rows={3}
                             value={para}
                             onChange={(e) => {
                               const next = [...draft.bodyParagraphs];
@@ -1197,70 +1322,153 @@ export function CoverLetterAgentPanel({
                     </div>
                   </div>
                 ) : (
-                  /* Crisp White Paper Document Preview */
+                  /* Reference-Matched Executive Times New Roman Document Preview */
                   <div className="p-4 sm:p-8 bg-slate-100/80 dark:bg-slate-950/70">
-                    <article className="bg-white text-slate-900 rounded-xl shadow-sm border border-slate-200 p-6 sm:p-10 space-y-5 text-[14px] leading-relaxed max-w-[740px] mx-auto">
-                      {/* Header */}
-                      <header className="pb-4 border-b-2 border-slate-900 space-y-1">
-                        <h3 className="text-lg font-bold tracking-tight uppercase text-slate-900">
+                    <article className="bg-white text-black rounded-xl shadow-sm border border-slate-200 p-8 sm:p-14 font-['Times_New_Roman',Times,serif] text-[15px] leading-[1.35] max-w-[760px] mx-auto space-y-4">
+                      {/* Header (Left-aligned, Title Case, NO border rule, NO role subtitle) */}
+                      <header className="leading-[1.3]">
+                        <p className="font-bold text-black">
                           {draft.applicantName || siteProfile.fullName}
-                        </h3>
-                        {siteProfile.roleTitle && (
-                          <p className="text-sm text-slate-700">
-                            {siteProfile.roleTitle}
+                        </p>
+                        {siteProfile.location && (
+                          <p className="text-black">{siteProfile.location}</p>
+                        )}
+                        {formatHeaderContactLine(siteProfile) && (
+                          <p className="text-black">
+                            {formatHeaderContactLine(siteProfile)}
                           </p>
                         )}
-                        <p className="text-xs text-slate-500">
-                          {[
-                            siteProfile.location,
-                            siteProfile.phoneDisplay,
-                            siteProfile.publicEmail,
-                            siteProfile.linkedinUrl
-                              .replace(/^https?:\/\/(www\.)?/i, '')
-                              .replace(/\/$/, ''),
-                          ]
-                            .filter(Boolean)
-                            .join('  |  ')}
-                        </p>
                       </header>
 
                       {draft.dateLine && (
-                        <p className="text-xs text-slate-600">{draft.dateLine}</p>
+                        <p className="text-black">{draft.dateLine}</p>
                       )}
 
                       {draft.recipientLines.filter(Boolean).length > 0 && (
-                        <div className="text-sm text-slate-900 space-y-0.5">
+                        <div className="text-black leading-[1.3]">
                           {draft.recipientLines.filter(Boolean).map((line, i) => (
-                            <p key={i} className={i === 0 ? 'font-semibold' : ''}>
+                            <p key={i} className={i === 0 ? 'font-bold' : ''}>
                               {line}
                             </p>
                           ))}
                         </div>
                       )}
 
-                      {draft.subjectLine && (
-                        <p className="text-sm font-bold text-slate-900">
-                          {/^(subject|re|perihal)\s*:/i.test(draft.subjectLine)
-                            ? draft.subjectLine
-                            : `${draft.detectedLanguage === 'en' ? 'Subject' : 'Perihal'}: ${draft.subjectLine}`}
+                      {formatSubjectLine(draft) && (
+                        <p className="font-bold text-black">
+                          {formatSubjectLine(draft)}
                         </p>
                       )}
 
-                      {draft.salutation && (
-                        <p className="text-sm text-slate-900">{draft.salutation}</p>
-                      )}
-
-                      <div className="space-y-3.5 text-slate-800">
-                        {draft.openingParagraph && <p>{draft.openingParagraph}</p>}
-                        {draft.bodyParagraphs.filter(Boolean).map((para, idx) => (
-                          <p key={idx}>{para}</p>
-                        ))}
-                        {draft.closingParagraph && <p>{draft.closingParagraph}</p>}
+                      {/* Salutation immediately above opening paragraph */}
+                      <div>
+                        {draft.salutation && (
+                          <p className="text-black">{draft.salutation}</p>
+                        )}
+                        {draft.openingParagraph && (
+                          <p className="text-black text-justify">
+                            {parseInlineBoldSpans(
+                              draft.openingParagraph,
+                              draft.detectedRole,
+                            ).map((span, idx) =>
+                              span.bold ? (
+                                <strong key={idx} className="font-bold">
+                                  {span.text}
+                                </strong>
+                              ) : (
+                                <span key={idx}>{span.text}</span>
+                              ),
+                            )}
+                          </p>
+                        )}
                       </div>
 
-                      <footer className="pt-2 space-y-6">
-                        <p className="text-slate-800">{draft.signOff}</p>
-                        <p className="font-bold text-slate-900">
+                      {/* Highlights Intro + Hanging-Indent Bullets */}
+                      {(draft.highlightsIntroParagraph ||
+                        (draft.experienceHighlights &&
+                          draft.experienceHighlights.length > 0)) && (
+                        <div className="space-y-1.5">
+                          {draft.highlightsIntroParagraph && (
+                            <p className="text-black text-justify">
+                              {parseInlineBoldSpans(
+                                draft.highlightsIntroParagraph,
+                              ).map((span, idx) =>
+                                span.bold ? (
+                                  <strong key={idx} className="font-bold">
+                                    {span.text}
+                                  </strong>
+                                ) : (
+                                  <span key={idx}>{span.text}</span>
+                                ),
+                              )}
+                            </p>
+                          )}
+                          {draft.experienceHighlights &&
+                            draft.experienceHighlights.length > 0 && (
+                              <ul className="space-y-1.5 pl-9 list-disc marker:text-black">
+                                {draft.experienceHighlights
+                                  .filter((h) => h.title && h.description)
+                                  .map((item, idx) => (
+                                    <li
+                                      key={idx}
+                                      className="pl-2 text-black text-justify"
+                                    >
+                                      <strong className="font-bold">
+                                        {item.title.replace(/:+$/, '')}:
+                                      </strong>{' '}
+                                      {parseInlineBoldSpans(
+                                        item.description,
+                                      ).map((span, sIdx) =>
+                                        span.bold ? (
+                                          <strong
+                                            key={sIdx}
+                                            className="font-bold"
+                                          >
+                                            {span.text}
+                                          </strong>
+                                        ) : (
+                                          <span key={sIdx}>{span.text}</span>
+                                        ),
+                                      )}
+                                    </li>
+                                  ))}
+                              </ul>
+                            )}
+                        </div>
+                      )}
+
+                      {draft.bodyParagraphs.filter(Boolean).map((para, idx) => (
+                        <p key={idx} className="text-black text-justify">
+                          {parseInlineBoldSpans(para).map((span, sIdx) =>
+                            span.bold ? (
+                              <strong key={sIdx} className="font-bold">
+                                {span.text}
+                              </strong>
+                            ) : (
+                              <span key={sIdx}>{span.text}</span>
+                            ),
+                          )}
+                        </p>
+                      ))}
+
+                      {draft.closingParagraph && (
+                        <p className="text-black text-justify">
+                          {parseInlineBoldSpans(draft.closingParagraph).map(
+                            (span, sIdx) =>
+                              span.bold ? (
+                                <strong key={sIdx} className="font-bold">
+                                  {span.text}
+                                </strong>
+                              ) : (
+                                <span key={sIdx}>{span.text}</span>
+                              ),
+                          )}
+                        </p>
+                      )}
+
+                      <footer className="leading-[1.3]">
+                        <p className="text-black">{draft.signOff}</p>
+                        <p className="font-bold text-black">
                           {draft.applicantName || siteProfile.fullName}
                         </p>
                       </footer>

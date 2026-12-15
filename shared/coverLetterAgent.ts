@@ -315,6 +315,17 @@ export function validateGenerateBody(raw: unknown): CoverLetterGenerateRequest |
         : [],
       salutation: boundText(pd.salutation, 160),
       openingParagraph: boundText(pd.openingParagraph, 1800),
+      highlightsIntroParagraph: boundText(pd.highlightsIntroParagraph, 1200),
+      experienceHighlights: Array.isArray(pd.experienceHighlights)
+        ? pd.experienceHighlights
+            .slice(0, 6)
+            .filter((h): h is Record<string, unknown> => Boolean(h && typeof h === 'object'))
+            .map((h) => ({
+              title: boundText(h.title, 120).replace(/:+$/, ''),
+              description: boundText(h.description, 900),
+            }))
+            .filter((h) => h.title && h.description)
+        : [],
       bodyParagraphs: Array.isArray(pd.bodyParagraphs)
         ? pd.bodyParagraphs.slice(0, 5).map((s) => boundText(s, 2200)).filter(Boolean)
         : [],
@@ -397,34 +408,59 @@ const COVER_LETTER_SCHEMA: Schema = {
     },
     subjectLine: {
       type: Type.STRING,
-      description: 'Concise professional application subject line.',
+      description:
+        'Subject line formatted cleanly without applicant name, e.g., "Application for <Role>" or "Lamaran untuk Posisi <Role>".',
     },
     dateLine: {
       type: Type.STRING,
-      description: 'Formatted current letter date matching the letter language.',
+      description: 'Formatted current letter date matching the letter language (e.g., "December 15, 2026").',
     },
     recipientLines: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
-      description: '2 to 3 lines for recipient address block (Hiring Manager/Team, Company, Location if known).',
+      description: '2 to 3 lines for recipient address block (e.g., ["Hiring Committee", "PT Freeport Indonesia", "Jakarta, Indonesia"]).',
     },
     salutation: {
       type: Type.STRING,
-      description: 'Professional opening greeting line (e.g., "Dear Hiring Team," or "Yth. Tim Rekrutmen,").',
+      description: 'Professional opening greeting line (e.g., "Dear Hiring Committee," or "Yth. Tim Rekrutmen,").',
     },
     openingParagraph: {
       type: Type.STRING,
-      description: 'Strong opening paragraph naming the target role and candidate core value proposition.',
+      description:
+        '3-4 sentence opening paragraph naming the target role (optionally wrapped in **...**), company, academic background/GPA from portfolio if relevant, experience duration, and core analytical value proposition.',
+    },
+    highlightsIntroParagraph: {
+      type: Type.STRING,
+      description:
+        '1-2 sentence transition paragraph linking recent domain work to target role competencies, ending with "Key highlights from my experience include:" (EN) or "Poin utama dari pengalaman saya meliputi:" (ID).',
+    },
+    experienceHighlights: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          title: {
+            type: Type.STRING,
+            description: 'Concise 3-6 word bold bullet heading without trailing colon.',
+          },
+          description: {
+            type: Type.STRING,
+            description: '2-3 concise sentences detailing verifiable tools, projects, metrics, and business impact.',
+          },
+        },
+        required: ['title', 'description'],
+      },
+      description: '3 to 4 structured bullet highlights showcasing verifiable domain competencies.',
     },
     bodyParagraphs: {
       type: Type.ARRAY,
       items: { type: Type.STRING },
       description:
-        '2 or 3 focused paragraphs connecting candidate experience, projects, certifications, and tools to the specific job requirements.',
+        '1 concise alignment paragraph connecting engineering/analytical background directly to the company operational goals and standards.',
     },
     closingParagraph: {
       type: Type.STRING,
-      description: 'Confident closing paragraph expressing enthusiasm for an interview and next steps.',
+      description: '2-sentence closing paragraph thanking the committee and expressing readiness for an interview.',
     },
     signOff: {
       type: Type.STRING,
@@ -448,6 +484,8 @@ const COVER_LETTER_SCHEMA: Schema = {
     'recipientLines',
     'salutation',
     'openingParagraph',
+    'highlightsIntroParagraph',
+    'experienceHighlights',
     'bodyParagraphs',
     'closingParagraph',
     'signOff',
@@ -457,6 +495,9 @@ const COVER_LETTER_SCHEMA: Schema = {
 
 function extractReadableGeminiError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
+  if (/AbortError|aborted|timeout/i.test(raw)) {
+    return 'Server AI terlalu lama merespons. Silakan coba kembali atau gunakan Mode Template Portofolio.';
+  }
   if (/503|UNAVAILABLE|high demand|overloaded/i.test(raw)) {
     return 'Server AI Gemini sedang mengalami lonjakan trafik sementara (503). Silakan coba lagi beberapa detik lagi, atau gunakan Mode Template Portofolio.';
   }
@@ -475,14 +516,38 @@ function extractReadableGeminiError(err: unknown): string {
   return raw || 'Gagal menghasilkan cover letter dari Gemini API.';
 }
 
+function stripJsonCodeFences(rawText: string): string {
+  const trimmed = rawText.trim();
+  const fenced = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
 const GENERATION_ATTEMPTS: Array<{
   model: string;
   thinkingLevel?: ThinkingLevel;
+  useResponseSchema: boolean;
+  timeoutMs: number;
   delayAfterMs: number;
 }> = [
-  { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM, delayAfterMs: 900 },
-  { model: 'gemini-4-hydrogen', thinkingLevel: ThinkingLevel.MEDIUM, delayAfterMs: 1200 },
-  { model: 'gemini-3.5-flash-lite', delayAfterMs: 0 },
+  {
+    model: 'gemini-4-hydrogen',
+    thinkingLevel: ThinkingLevel.MEDIUM,
+    useResponseSchema: true,
+    timeoutMs: 12000,
+    delayAfterMs: 200,
+  },
+  {
+    model: 'gemini-3.5-flash-lite',
+    useResponseSchema: false,
+    timeoutMs: 15000,
+    delayAfterMs: 500,
+  },
+  {
+    model: 'gemini-3.5-flash-lite',
+    useResponseSchema: false,
+    timeoutMs: 15000,
+    delayAfterMs: 0,
+  },
 ];
 
 export async function generateTailoredCoverLetter(
@@ -526,12 +591,37 @@ Your task is to analyze the user's job requirement, inspect their verified portf
 
 STRICT RULES:
 1. ZERO HALLUCINATION: Every role, company, project, tool, metric, GPA, certification (e.g., BNSP POP), training, and achievement MUST come strictly from the provided portfolioContext JSON. Never invent unverified metrics, degrees, or employers.
-2. TAILORED EVIDENCE: Do not write generic filler. Explicitly connect key requirements in the job posting to 2-3 specific projects, experiences, or credentials from portfolioContext.
-3. LENGTH & FORMATTING: Target ~280-400 words total across openingParagraph + 2-3 bodyParagraphs + closingParagraph so the exported PDF and DOCX fit gracefully on a single crisp A4 page.
+2. EXACT EXECUTIVE LETTER STRUCTURE: Follow this polished 5-part executive cover letter structure:
+   - subjectLine: Clean role-focused subject ("Application for <Role>" or "Lamaran untuk Posisi <Role>").
+   - recipientLines: 2-3 lines (Recipient Committee/Manager, Company Name, City/Country if mentioned in job requirement).
+   - openingParagraph: 3-4 crisp sentences expressing interest in the exact target role (wrap the exact role title in **...** for emphasis) at the target company, summarizing education/GPA (from portfolio), years of experience, and core analytical foundation.
+   - highlightsIntroParagraph: 2 sentences bridging recent domain background directly to the role's core competencies and ending with "Key highlights from my experience include:" (EN) or "Poin utama dari pengalaman saya meliputi:" (ID).
+   - experienceHighlights: Exactly 3-4 structured bullet objects { title, description } mapping verifiable portfolio projects, tools, certifications, and cross-functional experience to the job requirements. Keep each title concise (3-6 words, no colon) and each description 2-3 impactful sentences.
+   - bodyParagraphs: Array with 1 cohesive closing-alignment paragraph connecting the candidate's degree/analytical rigor directly to the company's goals.
+   - closingParagraph: Concise 2-sentence thank-you paragraph welcoming an interview.
+3. LENGTH TARGET: ~350-480 words total across letter body sections so it renders cleanly across 1-2 executive A4 pages in 11pt Times New Roman.
 4. LANGUAGE RULE: ${langDirective}
 5. TONE: ${toneDescription[reqData.tone]}
 6. Use today's date (${formatTodayDate(reqData.outputLanguage)}) formatted naturally in the output letter language.
-7. Output MUST conform strictly to the JSON responseSchema.`;
+7. Output MUST be a single valid JSON object containing these exact keys:
+   - detectedRole (string)
+   - detectedCompany (string)
+   - detectedLanguage ("id" or "en")
+   - matchScore (integer 0-100)
+   - agentSummary (string, 2 sentences)
+   - matchedHighlights (array of 3-5 objects: { requirement: string, portfolioEvidence: string })
+   - selectedProjectTitles (array of 2-3 strings)
+   - subjectLine (string)
+   - dateLine (string)
+   - recipientLines (array of 2-3 strings)
+   - salutation (string)
+   - openingParagraph (string)
+   - highlightsIntroParagraph (string)
+   - experienceHighlights (array of 3-4 objects: { title: string, description: string })
+   - bodyParagraphs (array of 1-2 strings)
+   - closingParagraph (string)
+   - signOff (string)
+   - applicantName (string)`;
 
   const promptPayload = {
     candidatePortfolio: reqData.portfolioContext,
@@ -554,21 +644,24 @@ STRICT RULES:
 
   let lastError: unknown;
   for (const step of GENERATION_ATTEMPTS) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), step.timeoutMs);
     try {
       const response = await ai.models.generateContent({
         model: step.model,
         contents: JSON.stringify(promptPayload),
         config: {
           systemInstruction,
+          abortSignal: controller.signal,
           ...(step.thinkingLevel
             ? { thinkingConfig: { thinkingLevel: step.thinkingLevel } }
             : {}),
           responseMimeType: 'application/json',
-          responseSchema: COVER_LETTER_SCHEMA,
+          ...(step.useResponseSchema ? { responseSchema: COVER_LETTER_SCHEMA } : {}),
         },
       });
 
-      const rawText = (response.text ?? '').trim();
+      const rawText = stripJsonCodeFences(response.text ?? '');
       if (!rawText) {
         throw new Error('Model mengembalikan respons kosong.');
       }
@@ -602,11 +695,21 @@ STRICT RULES:
         dateLine: boundText(parsed.dateLine, 80) || formatTodayDate(detectedLang),
         recipientLines: Array.isArray(parsed.recipientLines)
           ? parsed.recipientLines.slice(0, 5).map((s) => boundText(s, 160)).filter(Boolean)
-          : [reqData.hiringManager || (detectedLang === 'en' ? 'Hiring Team' : 'Tim Rekrutmen')],
+          : [reqData.hiringManager || (detectedLang === 'en' ? 'Hiring Committee' : 'Tim Rekrutmen')],
         salutation:
           boundText(parsed.salutation, 160) ||
-          (detectedLang === 'en' ? 'Dear Hiring Team,' : 'Yth. Tim Rekrutmen,'),
+          (detectedLang === 'en' ? 'Dear Hiring Committee,' : 'Yth. Tim Rekrutmen,'),
         openingParagraph: boundText(parsed.openingParagraph, 2000),
+        highlightsIntroParagraph: boundText(parsed.highlightsIntroParagraph, 1200),
+        experienceHighlights: Array.isArray(parsed.experienceHighlights)
+          ? parsed.experienceHighlights
+              .slice(0, 6)
+              .map((h) => ({
+                title: boundText(h?.title, 120).replace(/:+$/, ''),
+                description: boundText(h?.description, 900),
+              }))
+              .filter((h) => h.title && h.description)
+          : [],
         bodyParagraphs: Array.isArray(parsed.bodyParagraphs)
           ? parsed.bodyParagraphs.slice(0, 5).map((s) => boundText(s, 2200)).filter(Boolean)
           : [],
@@ -623,6 +726,8 @@ STRICT RULES:
       if (step.delayAfterMs > 0) {
         await new Promise((r) => setTimeout(r, step.delayAfterMs));
       }
+    } finally {
+      clearTimeout(timer);
     }
   }
 
