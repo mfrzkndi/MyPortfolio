@@ -8,6 +8,7 @@ export interface CoverLetterPortfolioContext {
   publicEmail: string;
   phoneDisplay: string;
   linkedinUrl: string;
+  portfolioUrl: string;
   headline: string;
   summary: string;
   languagesText: string;

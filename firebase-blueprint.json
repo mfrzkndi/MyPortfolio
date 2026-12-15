@@ -214,6 +214,7 @@
         "publicEmail": { "type": "string", "maxLength": 140 },
         "phoneDisplay": { "type": "string", "maxLength": 40 },
         "linkedinUrl": { "type": "string", "maxLength": 300 },
+        "portfolioUrl": { "type": "string", "maxLength": 300 },
         "avatarUrl": {
           "type": "string",
           "maxLength": 350000,

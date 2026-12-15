@@ -2052,6 +2052,22 @@ export function AdminDashboard({
                   </label>
                   <label className="block space-y-1.5 text-sm sm:col-span-2">
                     <span className="font-medium text-slate-700 dark:text-slate-300">
+                      {lang === 'id'
+                        ? 'URL Portofolio (otomatis tercantum di CV ATS & Cover Letter)'
+                        : 'Portfolio URL (auto-included in ATS CV & Cover Letter)'}
+                    </span>
+                    <input
+                      type="text"
+                      value={siteProfile.portfolioUrl}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, portfolioUrl: e.target.value })
+                      }
+                      placeholder="https://mfrzkndi.github.io/MyPortfolio"
+                      className={`${inputCls} font-mono text-xs`}
+                    />
+                  </label>
+                  <label className="block space-y-1.5 text-sm sm:col-span-2">
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
                       Tautan File CV (PDF)
                     </span>
                     <input

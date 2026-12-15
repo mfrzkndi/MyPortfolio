@@ -128,7 +128,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'brandName', 'fullName', 'roleTitle', 'headline', 'summary', 'location',
-          'publicEmail', 'phoneDisplay', 'linkedinUrl', 'avatarUrl', 'cvUrl',
+          'publicEmail', 'phoneDisplay', 'linkedinUrl', 'portfolioUrl', 'avatarUrl', 'cvUrl',
           'heroOrgLabel', 'heroFocusValue', 'heroEducationValue', 'heroCertValue',
           'heroStackValue', 'heroBadgeValue', 'kpis', 'marqueeItems',
           'portfolioHeading', 'portfolioSubtitle', 'skillsSubtitle', 'languagesText',
@@ -143,6 +143,7 @@ service cloud.firestore {
         && data.publicEmail is string && data.publicEmail.size() <= 140
         && data.phoneDisplay is string && data.phoneDisplay.size() <= 40
         && data.linkedinUrl is string && data.linkedinUrl.size() <= 300
+        && (!('portfolioUrl' in data) || (data.portfolioUrl is string && data.portfolioUrl.size() <= 300))
         && data.avatarUrl is string && data.avatarUrl.size() <= 350000
         && (!('cvUrl' in data) || (data.cvUrl is string && data.cvUrl.size() <= 1200))
         && (!('heroOrgLabel' in data) || (data.heroOrgLabel is string && data.heroOrgLabel.size() <= 140))
@@ -251,7 +252,7 @@ service cloud.firestore {
         && isAdmin()
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'brandName', 'fullName', 'roleTitle', 'headline', 'summary', 'location',
-          'publicEmail', 'phoneDisplay', 'linkedinUrl', 'avatarUrl', 'cvUrl',
+          'publicEmail', 'phoneDisplay', 'linkedinUrl', 'portfolioUrl', 'avatarUrl', 'cvUrl',
           'heroOrgLabel', 'heroFocusValue', 'heroEducationValue', 'heroCertValue',
           'heroStackValue', 'heroBadgeValue', 'kpis', 'marqueeItems',
           'portfolioHeading', 'portfolioSubtitle', 'skillsSubtitle', 'languagesText',

@@ -1,6 +1,10 @@
 import { jsPDF } from 'jspdf';
 import { UI_TEXT, type Language } from '../i18n/translations';
 import type { PortfolioItem, ProfileSection, SiteProfile } from '../types/portfolio';
+import {
+  buildContactHeaderSegments,
+  drawPdfContactSegments,
+} from './coverLetterExporter';
 
 export interface AtsCvPayload {
   profile: SiteProfile;
@@ -236,20 +240,25 @@ export function generateAtsCvPdf({
     y += 5;
   }
 
-  const contactParts = [
-    profile.location,
-    profile.phoneDisplay,
-    profile.publicEmail,
-    profile.linkedinUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''),
-  ]
-    .map((p) => sanitizePdfText(p))
-    .filter(Boolean);
+  const contactSegments = buildContactHeaderSegments(profile, {
+    locationText: profile.location,
+  });
 
-  if (contactParts.length > 0) {
-    drawWrappedParagraph(contactParts.join('  |  '), {
+  if (contactSegments.length > 0) {
+    drawPdfContactSegments(doc, contactSegments, {
+      x: marginX,
+      maxWidth: contentWidth,
+      font: 'helvetica',
       fontSize: 9,
       color: [75, 85, 99],
+      separator: '  |  ',
       lineHeightMm: 4.1,
+      getY: () => y,
+      advanceY: (delta) => {
+        y += delta;
+      },
+      ensureSpace,
+      sanitize: sanitizePdfText,
     });
   }
 

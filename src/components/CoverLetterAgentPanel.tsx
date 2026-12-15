@@ -38,10 +38,10 @@ import type {
   SiteProfile,
 } from '../types/portfolio';
 import {
+  buildContactHeaderSegments,
   buildCoverLetterPlainText,
   exportCoverLetterDocx,
   exportCoverLetterPdf,
-  formatHeaderContactLine,
   formatHeaderLocation,
   formatSubjectLine,
   parseInlineBoldSpans,
@@ -101,6 +101,7 @@ function buildPortfolioContext(
     publicEmail: profile.publicEmail,
     phoneDisplay: profile.phoneDisplay,
     linkedinUrl: profile.linkedinUrl,
+    portfolioUrl: profile.portfolioUrl,
     headline: profile.headline,
     summary: profile.summary,
     languagesText: profile.languagesText,
@@ -1376,11 +1377,31 @@ export function CoverLetterAgentPanel({
                             {formatHeaderLocation(siteProfile, draft.detectedLanguage)}
                           </p>
                         )}
-                        {formatHeaderContactLine(siteProfile) && (
-                          <p className="text-black">
-                            {formatHeaderContactLine(siteProfile)}
-                          </p>
-                        )}
+                        {(() => {
+                          const contactSegments = buildContactHeaderSegments(siteProfile);
+                          if (contactSegments.length === 0) return null;
+                          return (
+                            <p className="text-black">
+                              {contactSegments.map((seg, idx) => (
+                                <span key={`${seg.text}-${idx}`}>
+                                  {idx > 0 && ' | '}
+                                  {seg.href ? (
+                                    <a
+                                      href={seg.href}
+                                      target={seg.href.startsWith('mailto:') ? undefined : '_blank'}
+                                      rel={seg.href.startsWith('mailto:') ? undefined : 'noopener noreferrer'}
+                                      className="text-black no-underline hover:underline"
+                                    >
+                                      {seg.text}
+                                    </a>
+                                  ) : (
+                                    seg.text
+                                  )}
+                                </span>
+                              ))}
+                            </p>
+                          );
+                        })()}
                       </header>
 
                       {draft.dateLine && (

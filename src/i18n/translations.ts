@@ -1,4 +1,4 @@
-import { CV_PDF_PATH } from '../data/defaultPortfolio';
+import { CV_PDF_PATH, DEFAULT_PORTFOLIO_URL } from '../data/defaultPortfolio';
 import type { PortfolioItem, ProfileSection, SiteProfile } from '../types/portfolio';
 
 export type Language = 'id' | 'en';
@@ -161,6 +161,7 @@ export const DEFAULT_SITE_PROFILE_EN: SiteProfile = {
   publicEmail: 'mfrizkiandi17@gmail.com',
   phoneDisplay: '0895 3233 74045',
   linkedinUrl: 'https://linkedin.com/in/mfrizkiandi',
+  portfolioUrl: DEFAULT_PORTFOLIO_URL,
   avatarUrl: '',
   cvUrl: CV_PDF_PATH,
   heroOrgLabel: 'PT Pamapersada Nusantara · KPC Sangatta',

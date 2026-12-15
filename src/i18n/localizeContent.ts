@@ -93,7 +93,7 @@ function lookupCachedText(
 const SITE_STRING_KEYS: ReadonlyArray<
   Exclude<
     keyof SiteProfile,
-    'kpis' | 'marqueeItems' | 'avatarUrl' | 'cvUrl' | 'publicEmail' | 'phoneDisplay' | 'linkedinUrl'
+    'kpis' | 'marqueeItems' | 'avatarUrl' | 'cvUrl' | 'publicEmail' | 'phoneDisplay' | 'linkedinUrl' | 'portfolioUrl'
   >
 > = [
   'brandName',
@@ -531,6 +531,7 @@ export function resolveProfileForLanguage(
     publicEmail: cloudProfile.publicEmail,
     phoneDisplay: cloudProfile.phoneDisplay,
     linkedinUrl: cloudProfile.linkedinUrl,
+    portfolioUrl: cloudProfile.portfolioUrl ?? DEFAULT_SITE_PROFILE.portfolioUrl,
     avatarUrl: cloudProfile.avatarUrl,
     cvUrl: cloudProfile.cvUrl,
     heroOrgLabel: pickString('heroOrgLabel'),

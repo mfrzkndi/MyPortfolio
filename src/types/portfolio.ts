@@ -70,6 +70,7 @@ export const SCHEMA_LIMITS = {
     publicEmailMax: 140,
     phoneDisplayMax: 40,
     linkedinUrlMax: 300,
+    portfolioUrlMax: 300,
     avatarUrlMax: 350000,
     cvUrlMax: 1200,
     heroOrgMax: 140,
@@ -139,6 +140,7 @@ export interface SiteProfile {
   publicEmail: string;
   phoneDisplay: string;
   linkedinUrl: string;
+  portfolioUrl: string;
   avatarUrl: string;
   cvUrl: string;
   heroOrgLabel: string;

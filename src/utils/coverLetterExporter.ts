@@ -1,5 +1,13 @@
-import { AlignmentType, Document, Packer, Paragraph, TextRun } from 'docx';
+import {
+  AlignmentType,
+  Document,
+  ExternalHyperlink,
+  Packer,
+  Paragraph,
+  TextRun,
+} from 'docx';
 import { jsPDF } from 'jspdf';
+import { DEFAULT_PORTFOLIO_URL } from '../data/defaultPortfolio';
 import type {
   CoverLetterDraft,
   CoverLetterExperienceHighlight,
@@ -107,15 +115,178 @@ export function formatHeaderLocation(
     .replace(/\bEast Java\b/gi, 'Jawa Timur');
 }
 
-export function formatHeaderContactLine(profile: SiteProfile): string {
-  const cleanLinkedin = profile.linkedinUrl
+export interface ContactBarSegment {
+  text: string;
+  href?: string;
+}
+
+export function normalizeSafeHttpUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) {
+    return '';
+  }
+  const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed);
+  if (hasScheme && !/^https?:\/\//i.test(trimmed)) {
+    return '';
+  }
+  const candidate = hasScheme ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return '';
+    }
+    return candidate;
+  } catch {
+    return '';
+  }
+}
+
+export function formatDisplayUrl(raw: string): string {
+  return raw
     .trim()
     .replace(/^https?:\/\/(www\.)?/i, '')
-    .replace(/\/$/, '');
-  return [profile.phoneDisplay, profile.publicEmail, cleanLinkedin]
-    .map((part) => part.trim())
-    .filter(Boolean)
+    .replace(/\/+$/, '');
+}
+
+export function buildContactHeaderSegments(
+  profile: SiteProfile,
+  opts?: { locationText?: string },
+): ContactBarSegment[] {
+  const segments: ContactBarSegment[] = [];
+
+  if (opts?.locationText?.trim()) {
+    segments.push({ text: opts.locationText.trim() });
+  }
+
+  const phone = profile.phoneDisplay.trim();
+  if (phone) {
+    segments.push({ text: phone });
+  }
+
+  const email = profile.publicEmail.trim();
+  if (email) {
+    segments.push({
+      text: email,
+      href: email.includes('@') ? `mailto:${email}` : undefined,
+    });
+  }
+
+  const linkedinDisplay = formatDisplayUrl(profile.linkedinUrl);
+  if (linkedinDisplay) {
+    const linkedinHref = normalizeSafeHttpUrl(profile.linkedinUrl);
+    segments.push({
+      text: linkedinDisplay,
+      ...(linkedinHref ? { href: linkedinHref } : {}),
+    });
+  }
+
+  const rawPortfolio = (profile.portfolioUrl ?? DEFAULT_PORTFOLIO_URL).trim();
+  const portfolioDisplay = formatDisplayUrl(rawPortfolio);
+  if (portfolioDisplay) {
+    const portfolioHref = normalizeSafeHttpUrl(rawPortfolio);
+    segments.push({
+      text: portfolioDisplay,
+      ...(portfolioHref ? { href: portfolioHref } : {}),
+    });
+  }
+
+  return segments;
+}
+
+export function formatHeaderContactLine(profile: SiteProfile): string {
+  return buildContactHeaderSegments(profile)
+    .map((segment) => segment.text)
     .join(' | ');
+}
+
+export function drawPdfContactSegments(
+  doc: jsPDF,
+  segments: ContactBarSegment[],
+  opts: {
+    x: number;
+    maxWidth: number;
+    font: 'times' | 'helvetica';
+    fontSize: number;
+    color: [number, number, number];
+    separator: string;
+    lineHeightMm: number;
+    getY: () => number;
+    advanceY: (deltaMm: number) => void;
+    ensureSpace: (neededMm: number) => void;
+    sanitize?: (raw: string) => string;
+  },
+): void {
+  const cleanFn = opts.sanitize ?? sanitizePdfText;
+  const cleaned = segments
+    .map((s) => ({ text: cleanFn(s.text), href: s.href }))
+    .filter((s) => s.text);
+  if (cleaned.length === 0) return;
+
+  doc.setFont(opts.font, 'normal');
+  doc.setFontSize(opts.fontSize);
+  doc.setTextColor(...opts.color);
+
+  const sepWidth = doc.getTextWidth(opts.separator);
+  const rows: ContactBarSegment[][] = [];
+  let currentRow: ContactBarSegment[] = [];
+  let currentRowWidth = 0;
+
+  for (const seg of cleaned) {
+    const segWidth = doc.getTextWidth(seg.text);
+    const needed =
+      currentRow.length === 0 ? segWidth : currentRowWidth + sepWidth + segWidth;
+    if (currentRow.length > 0 && needed > opts.maxWidth) {
+      rows.push(currentRow);
+      currentRow = [seg];
+      currentRowWidth = segWidth;
+    } else {
+      currentRow.push(seg);
+      currentRowWidth = needed;
+    }
+  }
+  if (currentRow.length > 0) {
+    rows.push(currentRow);
+  }
+
+  rows.forEach((row) => {
+    if (row.length === 1 && doc.getTextWidth(row[0].text) > opts.maxWidth) {
+      const wrapped = doc.splitTextToSize(row[0].text, opts.maxWidth) as string[];
+      wrapped.forEach((line) => {
+        opts.ensureSpace(opts.lineHeightMm);
+        doc.setFont(opts.font, 'normal');
+        doc.setFontSize(opts.fontSize);
+        doc.setTextColor(...opts.color);
+        if (row[0].href) {
+          doc.textWithLink(line, opts.x, opts.getY(), { url: row[0].href });
+        } else {
+          doc.text(line, opts.x, opts.getY());
+        }
+        opts.advanceY(opts.lineHeightMm);
+      });
+      return;
+    }
+
+    opts.ensureSpace(opts.lineHeightMm);
+    doc.setFont(opts.font, 'normal');
+    doc.setFontSize(opts.fontSize);
+    doc.setTextColor(...opts.color);
+
+    let cursorX = opts.x;
+    row.forEach((seg, idx) => {
+      if (idx > 0) {
+        doc.text(opts.separator, cursorX, opts.getY());
+        cursorX += sepWidth;
+      }
+      if (seg.href) {
+        doc.textWithLink(seg.text, cursorX, opts.getY(), { url: seg.href });
+      } else {
+        doc.text(seg.text, cursorX, opts.getY());
+      }
+      cursorX += doc.getTextWidth(seg.text);
+    });
+    opts.advanceY(opts.lineHeightMm);
+  });
 }
 
 export function formatSubjectLine(draft: CoverLetterDraft): string {
@@ -432,18 +603,29 @@ export function exportCoverLetterPdf(
 
   const applicant = (draft.applicantName || profile.fullName).trim();
   const locationLine = formatHeaderLocation(profile, draft.detectedLanguage);
-  const contactLine = formatHeaderContactLine(profile);
+  const contactSegments = buildContactHeaderSegments(profile);
 
   // 1. Header Block (Left-aligned, 11pt Times New Roman, pure black, NO border rule)
   drawSimpleLine(applicant, { bold: true, lineHeight: tightLineHeightMm });
   if (locationLine) {
     drawSimpleLine(locationLine, { lineHeight: tightLineHeightMm });
   }
-  if (contactLine) {
-    drawSimpleLine(contactLine, {
-      lineHeight: tightLineHeightMm,
-      afterMm: paragraphGapMm,
+  if (contactSegments.length > 0) {
+    drawPdfContactSegments(doc, contactSegments, {
+      x: margin,
+      maxWidth: contentWidth,
+      font: 'times',
+      fontSize,
+      color: [0, 0, 0],
+      separator: ' | ',
+      lineHeightMm: tightLineHeightMm,
+      getY: () => y,
+      advanceY: (delta) => {
+        y += delta;
+      },
+      ensureSpace,
     });
+    y += paragraphGapMm;
   } else {
     y += paragraphGapMm;
   }
@@ -595,7 +777,7 @@ export async function exportCoverLetterDocx(
 ): Promise<string> {
   const applicant = (draft.applicantName || profile.fullName).trim();
   const locationLine = formatHeaderLocation(profile, draft.detectedLanguage);
-  const contactLine = formatHeaderContactLine(profile);
+  const contactSegments = buildContactHeaderSegments(profile);
   const subject = formatSubjectLine(draft);
   const recipients = draft.recipientLines.map((l) => l.trim()).filter(Boolean);
   const highlights = getNormalizedHighlights(draft);
@@ -624,7 +806,7 @@ export async function exportCoverLetterDocx(
   if (locationLine) {
     children.push(
       new Paragraph({
-        spacing: { line: 260, after: contactLine ? 0 : 240 },
+        spacing: { line: 260, after: contactSegments.length > 0 ? 0 : 240 },
         children: [
           new TextRun({
             text: locationLine,
@@ -637,18 +819,49 @@ export async function exportCoverLetterDocx(
     );
   }
 
-  if (contactLine) {
-    children.push(
-      new Paragraph({
-        spacing: { line: 260, after: 240 },
-        children: [
+  if (contactSegments.length > 0) {
+    const contactRuns: Array<TextRun | ExternalHyperlink> = [];
+    contactSegments.forEach((seg, idx) => {
+      if (idx > 0) {
+        contactRuns.push(
           new TextRun({
-            text: contactLine,
+            text: ' | ',
             size,
             color,
             font,
           }),
-        ],
+        );
+      }
+      if (seg.href) {
+        contactRuns.push(
+          new ExternalHyperlink({
+            link: seg.href,
+            children: [
+              new TextRun({
+                text: seg.text,
+                size,
+                color,
+                font,
+              }),
+            ],
+          }),
+        );
+      } else {
+        contactRuns.push(
+          new TextRun({
+            text: seg.text,
+            size,
+            color,
+            font,
+          }),
+        );
+      }
+    });
+
+    children.push(
+      new Paragraph({
+        spacing: { line: 260, after: 240 },
+        children: contactRuns,
       }),
     );
   }

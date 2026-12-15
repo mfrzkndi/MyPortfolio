@@ -7,6 +7,9 @@ import type {
 export const CV_PDF_PATH =
   './assets/aistudio/CV_Muhammad_Fahmi_Rizkiandi_20261030_661992dc.pdf';
 
+export const DEFAULT_PORTFOLIO_URL =
+  'https://mfrzkndi.github.io/MyPortfolio';
+
 export const DEFAULT_SITE_PROFILE: SiteProfile = {
   brandName: 'Muhammad Fahmi',
   fullName: 'Muhammad Fahmi Rizkiandi',
@@ -19,6 +22,7 @@ export const DEFAULT_SITE_PROFILE: SiteProfile = {
   publicEmail: 'mfrizkiandi17@gmail.com',
   phoneDisplay: '0895 3233 74045',
   linkedinUrl: 'https://linkedin.com/in/mfrizkiandi',
+  portfolioUrl: DEFAULT_PORTFOLIO_URL,
   avatarUrl: '',
   cvUrl: CV_PDF_PATH,
   heroOrgLabel: 'PT Pamapersada Nusantara · KPC Sangatta',

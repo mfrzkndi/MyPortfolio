@@ -205,6 +205,7 @@ export function sanitizePortfolioContext(raw: unknown): CoverLetterPortfolioCont
     publicEmail: boundText(rec.publicEmail, 140),
     phoneDisplay: boundText(rec.phoneDisplay, 40),
     linkedinUrl: boundText(rec.linkedinUrl, 300),
+    portfolioUrl: boundText(rec.portfolioUrl, 300),
     headline: boundText(rec.headline, 240),
     summary: boundText(rec.summary, 1600),
     languagesText: boundText(rec.languagesText, 240),
