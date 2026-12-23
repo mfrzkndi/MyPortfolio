@@ -5,6 +5,7 @@ import type {
   CoverLetterOutputLang,
   CoverLetterPortfolioContext,
   CoverLetterTone,
+  TailoredCvData,
 } from '../src/types/coverLetter.ts';
 
 export const PRIMARY_ADMIN_EMAIL = 'mfrizkiandi17@gmail.com';
@@ -188,6 +189,229 @@ export function boundText(value: unknown, maxLen: number): string {
   return value.trim().slice(0, maxLen);
 }
 
+function stripInlineMarkdownLinks(value: string): string {
+  return value.replace(/\[([^\]\n]{1,120})\]\(([^)\s]{1,500})\)/g, '$1');
+}
+
+function cleanBulletLines(details: string, maxBullets = 6): string[] {
+  return stripInlineMarkdownLinks(details)
+    .split('\n')
+    .map((line) => line.replace(/^[-•*]\s*/, '').trim())
+    .filter(Boolean)
+    .slice(0, maxBullets);
+}
+
+function sanitizeTailoredCv(
+  raw: unknown,
+  ctx?: CoverLetterPortfolioContext,
+  opts?: {
+    normalizeText?: (text: string) => string;
+    detectedRole?: string;
+    selectedProjectTitles?: string[];
+    lang?: 'id' | 'en';
+  },
+): TailoredCvData | undefined {
+  const norm = (value: unknown, maxLen: number): string => {
+    const cleaned = stripInlineMarkdownLinks(boundText(value, maxLen));
+    return opts?.normalizeText ? opts.normalizeText(cleaned) : cleaned;
+  };
+
+  const hasRaw = Boolean(raw && typeof raw === 'object');
+  if (!hasRaw && !ctx) return undefined;
+
+  const rec = (hasRaw ? raw : {}) as Record<string, unknown>;
+  const safeObjArr = <T>(
+    val: unknown,
+    max: number,
+    mapper: (item: Record<string, unknown>) => T,
+  ): T[] =>
+    Array.isArray(val)
+      ? val
+          .slice(0, max)
+          .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+          .map(mapper)
+      : [];
+
+  let experiences = safeObjArr(rec.experiences, 8, (e) => ({
+    title: norm(e.title, 160),
+    subtitle: norm(e.subtitle, 200),
+    period: norm(e.period, 80),
+    location: norm(e.location, 120),
+    bullets: Array.isArray(e.bullets)
+      ? e.bullets
+          .slice(0, 6)
+          .map((b) => norm(b, 420).replace(/^[-•*]\s*/, ''))
+          .filter(Boolean)
+      : [],
+  })).filter((e) => e.title);
+
+  if (experiences.length === 0 && ctx) {
+    experiences = ctx.experiences.slice(0, 8).map((e) => ({
+      title: norm(e.title, 160),
+      subtitle: norm(e.subtitle, 200),
+      period: norm(e.period, 80),
+      location: norm(e.location, 120),
+      bullets: cleanBulletLines(e.details, 5).map((b) => norm(b, 420)),
+    }));
+  }
+
+  let projects = safeObjArr(rec.projects, 6, (p) => ({
+    title: norm(p.title, 150),
+    organization: norm(p.organization, 140),
+    category: norm(p.category, 80),
+    period: norm(p.period, 60),
+    impactMetric: norm(p.impactMetric, 140),
+    summary: norm(p.summary, 420),
+    tools: Array.isArray(p.tools)
+      ? p.tools.slice(0, 10).map((t) => norm(t, 50)).filter(Boolean)
+      : [],
+  })).filter((p) => p.title);
+
+  if (projects.length === 0 && ctx) {
+    const highlighted = new Set(
+      (opts?.selectedProjectTitles || []).map((t) => t.trim().toLowerCase()),
+    );
+    const orderedProjects = [...ctx.projects].sort((a, b) => {
+      const aHit = highlighted.has(a.title.trim().toLowerCase()) ? 1 : 0;
+      const bHit = highlighted.has(b.title.trim().toLowerCase()) ? 1 : 0;
+      return bHit - aHit;
+    });
+    projects = orderedProjects.slice(0, 5).map((p) => ({
+      title: norm(p.title, 150),
+      organization: norm(p.organization, 140),
+      category: norm(p.category, 80),
+      period: norm(p.period, 60),
+      impactMetric: norm(p.impactMetric, 140),
+      summary: norm(p.summary, 420),
+      tools: p.tools.slice(0, 8).map((t) => norm(t, 50)).filter(Boolean),
+    }));
+  }
+
+  let educations = safeObjArr(rec.educations, 5, (e) => ({
+    title: norm(e.title, 160),
+    subtitle: norm(e.subtitle, 200),
+    period: norm(e.period, 80),
+    location: norm(e.location, 120),
+    details: norm(e.details, 400),
+  })).filter((e) => e.title);
+
+  if (educations.length === 0 && ctx) {
+    educations = ctx.educations.slice(0, 5).map((e) => ({
+      title: norm(e.title, 160),
+      subtitle: norm(e.subtitle, 200),
+      period: norm(e.period, 80),
+      location: norm(e.location, 120),
+      details: norm(e.details.replace(/\n/g, ' | '), 400),
+    }));
+  }
+
+  let certifications = safeObjArr(rec.certifications, 8, (c) => ({
+    title: norm(c.title, 160),
+    subtitle: norm(c.subtitle, 200),
+    period: norm(c.period, 80),
+    location: norm(c.location, 120),
+    details: norm(c.details, 500),
+  })).filter((c) => c.title);
+
+  if (certifications.length === 0 && ctx) {
+    certifications = ctx.certifications.slice(0, 8).map((c) => ({
+      title: norm(c.title, 160),
+      subtitle: norm(c.subtitle, 200),
+      period: norm(c.period, 80),
+      location: norm(c.location, 120),
+      details: norm(c.details, 500),
+    }));
+  }
+
+  let achievements = safeObjArr(rec.achievements, 6, (a) => ({
+    title: norm(a.title, 160),
+    subtitle: norm(a.subtitle, 200),
+    period: norm(a.period, 80),
+    location: norm(a.location, 120),
+    details: norm(a.details, 500),
+  })).filter((a) => a.title);
+
+  if (achievements.length === 0 && ctx) {
+    achievements = ctx.achievements.slice(0, 6).map((a) => ({
+      title: norm(a.title, 160),
+      subtitle: norm(a.subtitle, 200),
+      period: norm(a.period, 80),
+      location: norm(a.location, 120),
+      details: norm(a.details, 500),
+    }));
+  }
+
+  let trainings = safeObjArr(rec.trainings, 8, (t) => ({
+    title: norm(t.title, 160),
+    subtitle: norm(t.subtitle, 200),
+    period: norm(t.period, 80),
+    location: norm(t.location, 120),
+    details: norm(t.details, 400),
+  })).filter((t) => t.title);
+
+  if (trainings.length === 0 && ctx) {
+    trainings = ctx.trainings.slice(0, 8).map((t) => ({
+      title: norm(t.title, 160),
+      subtitle: norm(t.subtitle, 200),
+      period: norm(t.period, 80),
+      location: '',
+      details: norm(t.details, 400),
+    }));
+  }
+
+  let skillGroups = safeObjArr(rec.skillGroups, 6, (sg) => ({
+    category: norm(sg.category, 100),
+    items: Array.isArray(sg.items)
+      ? sg.items.slice(0, 14).map((i) => norm(i, 60)).filter(Boolean)
+      : [],
+  })).filter((sg) => sg.category && sg.items.length > 0);
+
+  if (skillGroups.length === 0 && ctx) {
+    skillGroups = ctx.skills
+      .slice(0, 6)
+      .map((s) => ({
+        category: norm(s.title, 100),
+        items: s.details
+          .split(/\n|,|·/)
+          .map((item) => norm(item, 60))
+          .filter(Boolean)
+          .slice(0, 14),
+      }))
+      .filter((sg) => sg.category && sg.items.length > 0);
+  }
+
+  const atsKeywords = Array.isArray(rec.atsKeywords)
+    ? Array.from(
+        new Set(rec.atsKeywords.slice(0, 16).map((k) => norm(k, 60)).filter(Boolean)),
+      )
+    : [];
+
+  const targetRoleHeadline =
+    norm(rec.targetRoleHeadline, 180) ||
+    [ctx?.roleTitle, opts?.detectedRole].filter(Boolean).join(' | ') ||
+    'Operations Research & Data Analytics';
+
+  const professionalSummary =
+    norm(rec.professionalSummary, 1000) || (ctx ? norm(ctx.summary, 1000) : '');
+
+  const languagesText =
+    norm(rec.languagesText, 240) || (ctx ? norm(ctx.languagesText, 240) : '');
+
+  return {
+    targetRoleHeadline,
+    professionalSummary,
+    atsKeywords,
+    experiences,
+    projects,
+    educations,
+    certifications,
+    achievements,
+    trainings,
+    skillGroups,
+    languagesText,
+  };
+}
+
 export function sanitizePortfolioContext(raw: unknown): CoverLetterPortfolioContext {
   const rec = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const safeArr = <T>(val: unknown, max: number, mapper: (item: Record<string, unknown>) => T): T[] =>
@@ -333,6 +557,7 @@ export function validateGenerateBody(raw: unknown): CoverLetterGenerateRequest |
       closingParagraph: boundText(pd.closingParagraph, 1400),
       signOff: boundText(pd.signOff, 120),
       applicantName: boundText(pd.applicantName, 120),
+      tailoredCv: sanitizeTailoredCv(pd.tailoredCv),
     };
   }
 
@@ -471,6 +696,145 @@ const COVER_LETTER_SCHEMA: Schema = {
       type: Type.STRING,
       description: 'Candidate full name matching the portfolio profile.',
     },
+    tailoredCv: {
+      type: Type.OBJECT,
+      description:
+        'Synchronized single-column ATS CV tailored to the same job requirement, language, metrics, and highlighted projects as the cover letter.',
+      properties: {
+        targetRoleHeadline: {
+          type: Type.STRING,
+          description:
+            'Crisp ATS headline aligning candidate real title/expertise with the target role (e.g., "Operations Research & Data Analytics | Industrial Engineering").',
+        },
+        professionalSummary: {
+          type: Type.STRING,
+          description:
+            '2-4 sentence ATS-optimized professional summary aligned with the cover letter opening and target job keywords.',
+        },
+        atsKeywords: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+          description: '6 to 12 exact job requirement keywords matched truthfully to candidate portfolio.',
+        },
+        experiences: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              subtitle: { type: Type.STRING },
+              period: { type: Type.STRING },
+              location: { type: Type.STRING },
+              bullets: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+                description: '3 to 5 concise ATS action-verb bullets tailored to the job requirement using verified facts only.',
+              },
+            },
+            required: ['title', 'subtitle', 'period', 'location', 'bullets'],
+          },
+        },
+        projects: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              organization: { type: Type.STRING },
+              category: { type: Type.STRING },
+              period: { type: Type.STRING },
+              impactMetric: { type: Type.STRING },
+              summary: { type: Type.STRING },
+              tools: { type: Type.ARRAY, items: { type: Type.STRING } },
+            },
+            required: ['title', 'organization', 'category', 'period', 'impactMetric', 'summary', 'tools'],
+          },
+          description: '3 to 5 most relevant portfolio projects; top entries must match selectedProjectTitles.',
+        },
+        educations: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              subtitle: { type: Type.STRING },
+              period: { type: Type.STRING },
+              location: { type: Type.STRING },
+              details: { type: Type.STRING },
+            },
+            required: ['title', 'subtitle', 'period', 'location', 'details'],
+          },
+        },
+        certifications: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              subtitle: { type: Type.STRING },
+              period: { type: Type.STRING },
+              location: { type: Type.STRING },
+              details: { type: Type.STRING },
+            },
+            required: ['title', 'subtitle', 'period', 'location', 'details'],
+          },
+        },
+        achievements: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              subtitle: { type: Type.STRING },
+              period: { type: Type.STRING },
+              location: { type: Type.STRING },
+              details: { type: Type.STRING },
+            },
+            required: ['title', 'subtitle', 'period', 'location', 'details'],
+          },
+        },
+        trainings: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              subtitle: { type: Type.STRING },
+              period: { type: Type.STRING },
+              location: { type: Type.STRING },
+              details: { type: Type.STRING },
+            },
+            required: ['title', 'subtitle', 'period', 'location', 'details'],
+          },
+        },
+        skillGroups: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              category: { type: Type.STRING },
+              items: { type: Type.ARRAY, items: { type: Type.STRING } },
+            },
+            required: ['category', 'items'],
+          },
+          description: '3 to 5 grouped ATS skill categories prioritizing tools & methods required by the job.',
+        },
+        languagesText: { type: Type.STRING },
+      },
+      required: [
+        'targetRoleHeadline',
+        'professionalSummary',
+        'atsKeywords',
+        'experiences',
+        'projects',
+        'educations',
+        'certifications',
+        'achievements',
+        'trainings',
+        'skillGroups',
+        'languagesText',
+      ],
+    },
   },
   required: [
     'detectedRole',
@@ -491,6 +855,7 @@ const COVER_LETTER_SCHEMA: Schema = {
     'closingParagraph',
     'signOff',
     'applicantName',
+    'tailoredCv',
   ],
 };
 
@@ -534,19 +899,19 @@ const GENERATION_ATTEMPTS: Array<{
     model: 'gemini-4-hydrogen',
     thinkingLevel: ThinkingLevel.MEDIUM,
     useResponseSchema: true,
-    timeoutMs: 12000,
+    timeoutMs: 22000,
     delayAfterMs: 200,
   },
   {
     model: 'gemini-3.5-flash-lite',
     useResponseSchema: false,
-    timeoutMs: 15000,
+    timeoutMs: 25000,
     delayAfterMs: 500,
   },
   {
     model: 'gemini-3.5-flash-lite',
     useResponseSchema: false,
-    timeoutMs: 15000,
+    timeoutMs: 25000,
     delayAfterMs: 0,
   },
 ];
@@ -596,12 +961,20 @@ export async function generateTailoredCoverLetter(
         ? '1-2 sentences bridging recent domain background directly to the role competencies and ending strictly with "Key highlights from my experience include:".'
         : '1-2 sentences bridging recent domain background directly to the role competencies and ending with "Key highlights from my experience include:" (English) or "Poin utama dari pengalaman saya meliputi:" (Indonesian).';
 
-  const systemInstruction = `You are an elite Career Strategist & Cover Letter AI Agent working for ${reqData.portfolioContext.fullName}.
-Your task is to analyze the user's job requirement, inspect their verified portfolio data, identify the strongest evidence matches, and write a tailored, high-impact cover letter.
+  const systemInstruction = `You are an elite Career Strategist, Cover Letter & ATS CV AI Agent working for ${reqData.portfolioContext.fullName}.
+Your task is to analyze the user's job requirement, inspect their verified portfolio data, identify the strongest evidence matches, and produce BOTH a tailored cover letter AND a fully synchronized, single-column ATS CV.
 
 STRICT RULES:
-1. ZERO HALLUCINATION: Every role, company, project, tool, metric, GPA, certification (e.g., BNSP POP), training, and achievement MUST come strictly from the provided portfolioContext JSON. Never invent unverified metrics, degrees, or employers.
-2. EXACT EXECUTIVE LETTER STRUCTURE: Follow this polished 5-part executive cover letter structure:
+1. ZERO HALLUCINATION: Every role, employer, period, project, tool, metric, GPA, certification (e.g., BNSP POP), training, and achievement in BOTH the cover letter AND tailoredCv MUST come strictly from the provided portfolioContext JSON. Never invent unverified metrics, degrees, past job titles, or employers.
+2. COVER LETTER + ATS CV SYNCHRONIZATION:
+   - Both documents MUST share the exact same language, target role framing, highlighted achievements, verifiable metrics, and top projects.
+   - selectedProjectTitles in the cover letter MUST match the top entries in tailoredCv.projects.
+   - tailoredCv.professionalSummary should reinforce the exact same core value proposition as openingParagraph, rewritten in crisp third-person/implicit-subject resume style.
+   - tailoredCv.experiences should preserve real roles/employers/dates while sharpening bullets with action verbs and relevant verified outcomes matching the job requirement.
+   - tailoredCv.skillGroups should prioritize tools and competencies requested in the job posting that appear in candidatePortfolio.
+   - tailoredCv.atsKeywords must list 6-12 exact job requirement keywords genuinely supported by the portfolio.
+   - Never include raw Markdown links like [Name](https://...) inside tailoredCv fields; keep only plain names.
+3. EXACT EXECUTIVE LETTER STRUCTURE: Follow this polished 5-part executive cover letter structure:
    - subjectLine: Clean role-focused subject ("Application for <Role>" for English or "Lamaran untuk Posisi <Role>" for Indonesian).
    - recipientLines: 2-3 lines (Recipient Committee/Manager, Company Name, City/Country if mentioned in job requirement).
    - openingParagraph: 3-4 crisp sentences expressing interest in the exact target role (wrap the exact role title in **...** for emphasis) at the target company, summarizing education/GPA (from portfolio), years of experience, and core analytical foundation.
@@ -609,11 +982,11 @@ STRICT RULES:
    - experienceHighlights: Exactly 3-4 structured bullet objects { title, description } mapping verifiable portfolio projects, tools, certifications, and cross-functional experience to the job requirements. Keep each title concise (3-6 words, no colon) and each description 2-3 impactful sentences.
    - bodyParagraphs: Array with 1 cohesive closing-alignment paragraph connecting the candidate's degree/analytical rigor directly to the company's goals.
    - closingParagraph: Concise 2-sentence thank-you paragraph welcoming an interview.
-3. LENGTH TARGET: ~350-480 words total across letter body sections so it renders cleanly across 1-2 executive A4 pages in 11pt Times New Roman.
-4. LANGUAGE RULE: ${langDirective}
-5. TONE: ${toneDescription[reqData.tone]}
-6. Use today's date (${formatTodayDate(reqData.outputLanguage)}) formatted naturally in the output letter language.
-7. Output MUST be a single valid JSON object containing these exact keys:
+4. LENGTH TARGET: ~350-480 words total across cover letter body sections so it renders cleanly across 1-2 executive A4 pages in 11pt Times New Roman. Keep ATS CV bullets crisp and scannable (1-2 lines each).
+5. LANGUAGE RULE: ${langDirective} (Apply this language rule strictly to EVERY field in both cover letter AND tailoredCv!)
+6. TONE: ${toneDescription[reqData.tone]}
+7. Use today's date (${formatTodayDate(reqData.outputLanguage)}) formatted naturally in the output letter language.
+8. Output MUST be a single valid JSON object containing these exact keys:
    - detectedRole (string)
    - detectedCompany (string)
    - detectedLanguage ("id" or "en")
@@ -631,7 +1004,8 @@ STRICT RULES:
    - bodyParagraphs (array of 1-2 strings)
    - closingParagraph (string)
    - signOff (string)
-   - applicantName (string)`;
+   - applicantName (string)
+   - tailoredCv (object with keys: targetRoleHeadline, professionalSummary, atsKeywords, experiences, projects, educations, certifications, achievements, trainings, skillGroups, languagesText)`;
 
   const promptPayload = {
     candidatePortfolio: reqData.portfolioContext,
@@ -704,8 +1078,20 @@ STRICT RULES:
         );
       };
 
+      const detectedRole = boundText(parsed.detectedRole, 160) || reqData.targetRole || 'Candidate';
+      const selectedProjectTitles = Array.isArray(parsed.selectedProjectTitles)
+        ? parsed.selectedProjectTitles.slice(0, 5).map((s) => boundText(s, 150)).filter(Boolean)
+        : [];
+
+      const tailoredCv = sanitizeTailoredCv(parsed.tailoredCv, reqData.portfolioContext, {
+        normalizeText: normalizeMixedLang,
+        detectedRole,
+        selectedProjectTitles,
+        lang: detectedLang,
+      });
+
       return {
-        detectedRole: boundText(parsed.detectedRole, 160) || reqData.targetRole || 'Candidate',
+        detectedRole,
         detectedCompany:
           boundText(parsed.detectedCompany, 160) || reqData.companyName || 'Hiring Team',
         detectedLanguage: detectedLang,
@@ -723,9 +1109,7 @@ STRICT RULES:
               }))
               .filter((m) => m.requirement && m.portfolioEvidence)
           : [],
-        selectedProjectTitles: Array.isArray(parsed.selectedProjectTitles)
-          ? parsed.selectedProjectTitles.slice(0, 5).map((s) => boundText(s, 150)).filter(Boolean)
-          : [],
+        selectedProjectTitles,
         subjectLine: normalizeMixedLang(boundText(parsed.subjectLine, 220)),
         dateLine: boundText(parsed.dateLine, 80) || formatTodayDate(detectedLang),
         recipientLines: Array.isArray(parsed.recipientLines)
@@ -757,6 +1141,7 @@ STRICT RULES:
         closingParagraph: normalizeMixedLang(boundText(parsed.closingParagraph, 1500)),
         signOff: boundText(parsed.signOff, 120) || (detectedLang === 'en' ? 'Sincerely,' : 'Hormat saya,'),
         applicantName: boundText(parsed.applicantName, 120) || reqData.portfolioContext.fullName,
+        tailoredCv,
       };
     } catch (err) {
       lastError = err;

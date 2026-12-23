@@ -4,7 +4,12 @@ import type {
   CoverLetterOutputLang,
   CoverLetterPortfolioContext,
   CoverLetterTone,
+  TailoredCvData,
 } from '../types/coverLetter';
+
+function stripInlineMarkdownLinks(raw: string): string {
+  return raw.replace(/\[([^\]\n]{1,120})\]\(([^)\s]{1,500})\)/g, '$1');
+}
 
 export interface TemplateGenerationInput {
   jobRequirement: string;
@@ -309,6 +314,122 @@ export function generateTemplateCoverLetter(
   const closingEn =
     `Thank you for your time and consideration. I welcome the opportunity to discuss how my analytical skills and industry experience can contribute to your team at ${detectedCompany}.`;
 
+  // Build synchronized Tailored ATS CV data ordered by job requirement relevance
+  const orderedProjects = scoredProjects.slice(0, 5).map((s) => ({
+    title: s.project.title,
+    organization: s.project.organization,
+    category: s.project.category,
+    period: s.project.period,
+    impactMetric: s.project.impactMetric,
+    summary: stripInlineMarkdownLinks(s.project.summary),
+    tools: s.project.tools.slice(0, 8),
+  }));
+
+  const orderedExperiences = ctx.experiences
+    .map((exp, idx) => {
+      const bullets = stripInlineMarkdownLinks(exp.details)
+        .split('\n')
+        .map((line) => line.replace(/^[-•*]\s*/, '').trim())
+        .filter(Boolean);
+      const rankedBullets = bullets
+        .map((b, bIdx) => ({
+          text: b,
+          score: scoreTextOverlap(b, reqKeywords).length * 10 - bIdx,
+        }))
+        .sort((a, b) => b.score - a.score)
+        .map((b) => b.text)
+        .slice(0, 5);
+      const expScore = scoreTextOverlap(`${exp.title} ${exp.subtitle} ${exp.details}`, reqKeywords).length * 10 - idx;
+      return {
+        data: {
+          title: exp.title,
+          subtitle: exp.subtitle,
+          period: exp.period,
+          location: exp.location,
+          bullets: rankedBullets,
+        },
+        score: expScore,
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .map((e) => e.data);
+
+  const keywordMatchedSkills = Array.from(
+    new Set(
+      [...matchedTools, ...coveredKeywords.filter((kw) => kw.length >= 3)].slice(0, 12),
+    ),
+  );
+
+  const atsKeywords = keywordMatchedSkills.length > 0
+    ? keywordMatchedSkills
+    : highlightedTools.slice(0, 8);
+
+  const skillGroups = [
+    ...(matchedTools.length > 0
+      ? [
+          {
+            category: lang === 'en' ? 'Role-Matched Competencies' : 'Kompetensi Utama Sesuai Lowongan',
+            items: matchedTools.slice(0, 10),
+          },
+        ]
+      : []),
+    ...ctx.skills
+      .map((s) => ({
+        category: s.title,
+        items: s.details
+          .split(/\n|,|·/)
+          .map((item) => item.trim())
+          .filter(Boolean)
+          .slice(0, 12),
+      }))
+      .filter((sg) => sg.category && sg.items.length > 0),
+  ].slice(0, 5);
+
+  const tailoredSummary =
+    lang === 'en'
+      ? `Industrial Engineering graduate (${primaryEdu?.subtitle || 'GPA 3.81/4.00'}) with hands-on operations research and data analytics expertise aligned with ${detectedRole} requirements at ${detectedCompany}. Proficient in ${toolsText}, with verified impact across ${projectNames.slice(0, 2).join(' and ') || 'operational analytics initiatives'}. Committed to translating complex operational and financial data into structured, decision-ready recommendations.`
+      : `Lulusan Teknik Industri (${primaryEdu?.subtitle || 'IPK 3.81/4.00'}) dengan keahlian riset operasi dan analitik data yang selaras dengan kebutuhan posisi ${detectedRole} di ${detectedCompany}. Terampil menggunakan ${toolsText} dengan rekam jejak nyata pada ${projectNames.slice(0, 2).join(' dan ') || 'inisiatif analitik operasional'}. Berkomitmen menerjemahkan data operasional kompleks menjadi rekomendasi strategis yang terukur.`;
+
+  const tailoredCv: TailoredCvData = {
+    targetRoleHeadline: ctx.roleTitle
+      ? `${ctx.roleTitle} | ${detectedRole}`
+      : detectedRole,
+    professionalSummary: tailoredSummary,
+    atsKeywords,
+    experiences: orderedExperiences,
+    projects: orderedProjects,
+    educations: ctx.educations.slice(0, 5).map((e) => ({
+      title: e.title,
+      subtitle: e.subtitle,
+      period: e.period,
+      location: e.location,
+      details: e.details.replace(/\n/g, ' | '),
+    })),
+    certifications: ctx.certifications.slice(0, 8).map((c) => ({
+      title: c.title,
+      subtitle: c.subtitle,
+      period: c.period,
+      location: c.location,
+      details: stripInlineMarkdownLinks(c.details),
+    })),
+    achievements: ctx.achievements.slice(0, 6).map((a) => ({
+      title: a.title,
+      subtitle: a.subtitle,
+      period: a.period,
+      location: a.location,
+      details: stripInlineMarkdownLinks(a.details),
+    })),
+    trainings: ctx.trainings.slice(0, 8).map((t) => ({
+      title: t.title,
+      subtitle: t.subtitle,
+      period: t.period,
+      location: '',
+      details: stripInlineMarkdownLinks(t.details),
+    })),
+    skillGroups,
+    languagesText: ctx.languagesText,
+  };
+
   return {
     detectedRole,
     detectedCompany,
@@ -316,8 +437,8 @@ export function generateTemplateCoverLetter(
     matchScore,
     agentSummary:
       lang === 'en'
-        ? `Generated offline via Portfolio Template Mode using ${coveredKeywords.length} matched requirement terms and ${projectNames.length} relevant portfolio projects.`
-        : `Disusun otomatis melalui Mode Template Portofolio berdasarkan ${coveredKeywords.length} kata kunci lowongan yang cocok dan ${projectNames.length} proyek portofolio relevan.`,
+        ? `Generated offline via Portfolio Template Mode using ${coveredKeywords.length} matched requirement terms and ${projectNames.length} relevant portfolio projects. Cover letter and ATS CV are synchronized.`
+        : `Disusun otomatis melalui Mode Template Portofolio berdasarkan ${coveredKeywords.length} kata kunci lowongan yang cocok dan ${projectNames.length} proyek portofolio relevan. Cover letter dan CV ATS telah disinkronkan.`,
     matchedHighlights: matchedHighlights.slice(0, 4),
     selectedProjectTitles: projectNames,
     subjectLine:
@@ -337,5 +458,6 @@ export function generateTemplateCoverLetter(
     closingParagraph: lang === 'en' ? closingEn : closingId,
     signOff: lang === 'en' ? 'Sincerely,' : 'Hormat saya,',
     applicantName: ctx.fullName,
+    tailoredCv,
   };
 }

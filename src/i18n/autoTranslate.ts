@@ -273,6 +273,20 @@ function protectTerms(
   let working = input;
   const tokens: string[] = [];
 
+  // Preserve Markdown links [Label](https://...) verbatim so names and URLs never break during translation
+  working = working.replace(/\[[^\]\n]{1,120}\]\([^)\s]{1,500}\)/g, (matched) => {
+    const idx = tokens.length;
+    tokens.push(matched);
+    return `_K${idx}_`;
+  });
+
+  // Preserve standalone http/https URLs verbatim
+  working = working.replace(/https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"]/gi, (matched) => {
+    const idx = tokens.length;
+    tokens.push(matched);
+    return `_K${idx}_`;
+  });
+
   for (const rule of PROTECTED_TERMS) {
     working = working.replace(rule.pattern, (matched) => {
       const idx = tokens.length;

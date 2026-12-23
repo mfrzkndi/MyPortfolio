@@ -74,6 +74,59 @@ export interface CoverLetterExperienceHighlight {
   description: string;
 }
 
+export interface TailoredCvExperience {
+  title: string;
+  subtitle: string;
+  period: string;
+  location: string;
+  bullets: string[];
+}
+
+export interface TailoredCvProject {
+  title: string;
+  organization: string;
+  category: string;
+  period: string;
+  impactMetric: string;
+  summary: string;
+  tools: string[];
+}
+
+export interface TailoredCvEducation {
+  title: string;
+  subtitle: string;
+  period: string;
+  location: string;
+  details: string;
+}
+
+export interface TailoredCvCredential {
+  title: string;
+  subtitle: string;
+  period: string;
+  location: string;
+  details: string;
+}
+
+export interface TailoredCvSkillGroup {
+  category: string;
+  items: string[];
+}
+
+export interface TailoredCvData {
+  targetRoleHeadline: string;
+  professionalSummary: string;
+  atsKeywords: string[];
+  experiences: TailoredCvExperience[];
+  projects: TailoredCvProject[];
+  educations: TailoredCvEducation[];
+  certifications: TailoredCvCredential[];
+  achievements: TailoredCvCredential[];
+  trainings: TailoredCvCredential[];
+  skillGroups: TailoredCvSkillGroup[];
+  languagesText: string;
+}
+
 export interface CoverLetterDraft {
   detectedRole: string;
   detectedCompany: string;
@@ -93,6 +146,7 @@ export interface CoverLetterDraft {
   closingParagraph: string;
   signOff: string;
   applicantName: string;
+  tailoredCv?: TailoredCvData;
 }
 
 export interface CoverLetterGenerateRequest {

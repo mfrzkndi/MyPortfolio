@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -11,6 +11,7 @@ import {
   Film,
   Image as ImageIcon,
   Languages,
+  Link2,
   LogOut,
   Moon,
   Plus,
@@ -73,8 +74,10 @@ import {
   imageUrlToFile,
   removePhotoBackgroundToPng,
 } from '../utils/cutout';
+import { normalizeExternalWebsiteUrl } from '../utils/richLinks';
 import { CoverLetterAgentPanel } from './CoverLetterAgentPanel';
 import { MediaPreview } from './MediaPreview';
+import { RichTextWithLinkPreview } from './RichTextWithLinkPreview';
 
 interface AdminDashboardProps {
   user: User | null;
@@ -176,6 +179,13 @@ export function AdminDashboard({
   const [toolsText, setToolsText] = useState('SQL, Power BI');
   const [newGalleryUrl, setNewGalleryUrl] = useState('');
   const [savingPortfolio, setSavingPortfolio] = useState(false);
+  const descriptionTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const descriptionSelectionRef = useRef<{ start: number; end: number }>({ start: 0, end: 0 });
+  const [showLinkComposer, setShowLinkComposer] = useState(false);
+  const [linkLabel, setLinkLabel] = useState('');
+  const [linkUrl, setLinkUrl] = useState('');
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [previewDescription, setPreviewDescription] = useState(false);
 
   // Upload & Cutout State
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
@@ -489,6 +499,11 @@ export function AdminDashboard({
     });
     setToolsText('SQL, Power BI');
     setNewGalleryUrl('');
+    setShowLinkComposer(false);
+    setLinkLabel('');
+    setLinkUrl('');
+    setLinkError(null);
+    setPreviewDescription(false);
     setShowPortfolioForm(true);
     setStatusMessage(null);
   };
@@ -513,8 +528,70 @@ export function AdminDashboard({
     });
     setToolsText(item.tools.join(', '));
     setNewGalleryUrl('');
+    setShowLinkComposer(false);
+    setLinkLabel('');
+    setLinkUrl('');
+    setLinkError(null);
+    setPreviewDescription(false);
     setShowPortfolioForm(true);
     setStatusMessage(null);
+  };
+
+  const handleToggleLinkComposer = () => {
+    if (showLinkComposer) {
+      setShowLinkComposer(false);
+      setLinkError(null);
+      return;
+    }
+
+    const textarea = descriptionTextareaRef.current;
+    const text = portfolioForm.description;
+    const start = textarea ? textarea.selectionStart : text.length;
+    const end = textarea ? textarea.selectionEnd : text.length;
+    descriptionSelectionRef.current = { start, end };
+    const selectedText = text.slice(start, end).replace(/\s+/g, ' ').trim();
+
+    setLinkLabel(selectedText);
+    setLinkUrl('');
+    setLinkError(null);
+    setPreviewDescription(false);
+    setShowLinkComposer(true);
+  };
+
+  const handleInsertTeamLink = () => {
+    const cleanLabel = linkLabel.replace(/[\r\n[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!cleanLabel) {
+      setLinkError('Masukkan nama anggota tim terlebih dahulu.');
+      return;
+    }
+
+    const normalizedUrl = normalizeExternalWebsiteUrl(linkUrl);
+    if (!normalizedUrl) {
+      setLinkError('Masukkan URL website yang valid (http:// atau https://).');
+      return;
+    }
+
+    const markdownLink = `[${cleanLabel}](${normalizedUrl})`;
+    const currentText = portfolioForm.description;
+    const { start, end } = descriptionSelectionRef.current;
+    const safeStart = Math.max(0, Math.min(start, currentText.length));
+    const safeEnd = Math.max(safeStart, Math.min(end, currentText.length));
+    const updatedText = `${currentText.slice(0, safeStart)}${markdownLink}${currentText.slice(safeEnd)}`;
+    const nextCursor = safeStart + markdownLink.length;
+
+    setPortfolioForm((prev) => ({ ...prev, description: updatedText }));
+    setShowLinkComposer(false);
+    setLinkLabel('');
+    setLinkUrl('');
+    setLinkError(null);
+
+    requestAnimationFrame(() => {
+      const el = descriptionTextareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCursor, nextCursor);
+      }
+    });
   };
 
   const handleSavePortfolio = async (e: FormEvent) => {
@@ -997,7 +1074,7 @@ export function AdminDashboard({
                   : 'hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              {lang === 'id' ? 'Cover Letter AI' : 'AI Cover Letter'}
+              {lang === 'id' ? 'Cover Letter & CV AI' : 'Cover Letter & CV AI'}
             </button>
             <button
               type="button"
@@ -1025,7 +1102,7 @@ export function AdminDashboard({
               { id: 'portfolio', label: lang === 'id' ? 'Proyek & Media' : 'Projects' },
               { id: 'sections', label: lang === 'id' ? 'CV & Keahlian' : 'CV & Skills' },
               { id: 'profile', label: lang === 'id' ? 'Hero, KPI & Kontak' : 'Hero & Contact' },
-              { id: 'coverLetter', label: 'Cover Letter AI' },
+              { id: 'coverLetter', label: 'Cover Letter & CV AI' },
             ] as const
           ).map((tabItem) => (
             <button
@@ -2265,18 +2342,144 @@ export function AdminDashboard({
               />
             </label>
 
-            <label className="block space-y-1.5 text-sm">
-              <span className="font-medium text-slate-700 dark:text-slate-300">Deskripsi Lengkap</span>
-              <textarea
-                rows={4}
-                required
-                value={portfolioForm.description}
-                onChange={(e) =>
-                  setPortfolioForm({ ...portfolioForm, description: e.target.value })
-                }
-                className={inputCls}
-              />
-            </label>
+            <div className="space-y-2 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="portfolio-description-input"
+                  className="font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Deskripsi Lengkap
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleToggleLinkComposer}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                      showLinkComposer
+                        ? 'bg-blue-700 border-blue-700 text-white dark:bg-lime-400 dark:border-lime-400 dark:text-slate-950'
+                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Sisipkan Tautan Anggota</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPreviewDescription((prev) => !prev);
+                      setShowLinkComposer(false);
+                      setLinkError(null);
+                    }}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                      previewDescription
+                        ? 'bg-slate-900 border-slate-900 text-white dark:bg-slate-100 dark:border-slate-100 dark:text-slate-950'
+                        : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>{previewDescription ? 'Edit Teks' : 'Pratinjau'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {showLinkComposer && (
+                <div className="p-3 bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-700 rounded-xl space-y-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div className="space-y-1">
+                      <span className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                        Nama Anggota Tim
+                      </span>
+                      <input
+                        type="text"
+                        value={linkLabel}
+                        onChange={(e) => {
+                          setLinkLabel(e.target.value);
+                          if (linkError) setLinkError(null);
+                        }}
+                        placeholder="Contoh: Budi Santoso"
+                        className="w-full px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <span className="block text-xs font-medium text-slate-600 dark:text-slate-300">
+                        URL Website
+                      </span>
+                      <input
+                        type="text"
+                        value={linkUrl}
+                        onChange={(e) => {
+                          setLinkUrl(e.target.value);
+                          if (linkError) setLinkError(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleInsertTeamLink();
+                          }
+                        }}
+                        placeholder="https://website.com atau linkedin.com/in/..."
+                        className="w-full px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                      />
+                    </div>
+                  </div>
+                  {linkError && (
+                    <p className="text-xs text-red-600 dark:text-red-400">{linkError}</p>
+                  )}
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowLinkComposer(false);
+                        setLinkError(null);
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleInsertTeamLink}
+                      className="px-3 py-1 rounded-lg text-xs font-semibold bg-blue-700 text-white hover:bg-blue-800 dark:bg-lime-400 dark:text-slate-950 dark:hover:bg-lime-300"
+                    >
+                      Sisipkan
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {previewDescription ? (
+                <div className="min-h-[112px] p-3.5 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-700 rounded-xl text-sm leading-relaxed text-slate-700 dark:text-slate-200 whitespace-pre-line">
+                  {portfolioForm.description.trim() ? (
+                    <RichTextWithLinkPreview text={portfolioForm.description} lang={lang} />
+                  ) : (
+                    <span className="text-slate-400 dark:text-slate-500">
+                      Belum ada deskripsi untuk dipratinjau.
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <textarea
+                  id="portfolio-description-input"
+                  ref={descriptionTextareaRef}
+                  rows={5}
+                  required
+                  value={portfolioForm.description}
+                  onChange={(e) =>
+                    setPortfolioForm({ ...portfolioForm, description: e.target.value })
+                  }
+                  placeholder="Tulis deskripsi proyek... Gunakan tombol Sisipkan Tautan Anggota atau format [Nama Anggota](https://website.com)."
+                  className={inputCls}
+                />
+              )}
+
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Sorot nama lalu klik <span className="font-medium">Sisipkan Tautan Anggota</span>, atau ketik langsung{' '}
+                <code className="px-1 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-mono">
+                  [Nama Anggota](https://website.com)
+                </code>
+                . Klik <span className="font-medium">Pratinjau</span> untuk menguji popup tautan.
+              </p>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <label className="block space-y-1.5 text-sm sm:col-span-2">

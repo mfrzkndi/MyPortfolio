@@ -6,6 +6,10 @@ import {
   type FirebaseRuntimeConfig,
   type VerifiedTokenClaims,
 } from '../shared/coverLetterAgent.ts';
+import {
+  checkPreviewRateLimit,
+  fetchLinkPreview,
+} from '../shared/linkPreview.ts';
 
 interface WorkerEnv {
   GEMINI_API_KEY?: string;
@@ -80,6 +84,34 @@ export default {
         200,
         allowedOrigin,
       );
+    }
+
+    if (request.method === 'GET' && url.pathname === '/api/link-preview') {
+      const clientIp = request.headers.get('CF-Connecting-IP') || 'unknown';
+      if (!checkPreviewRateLimit(clientIp)) {
+        return jsonResponse(
+          { error: 'Terlalu banyak permintaan pratinjau tautan.' },
+          429,
+          allowedOrigin,
+        );
+      }
+
+      const targetUrl = url.searchParams.get('url') || '';
+      try {
+        const preview = await fetchLinkPreview(targetUrl);
+        const headers = createResponseHeaders(allowedOrigin);
+        headers.set(
+          'Cache-Control',
+          preview.fetched ? 'public, max-age=1800' : 'public, max-age=300',
+        );
+        return new Response(JSON.stringify({ preview }), {
+          status: 200,
+          headers,
+        });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Gagal memuat pratinjau tautan.';
+        return jsonResponse({ error: msg }, 400, allowedOrigin);
+      }
     }
 
     if (request.method !== 'POST' || url.pathname !== '/api/cover-letter/generate') {

@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   Edit3,
   Eye,
   FileSpreadsheet,
@@ -47,6 +48,12 @@ import {
   parseInlineBoldSpans,
 } from '../utils/coverLetterExporter';
 import { generateTemplateCoverLetter } from '../utils/coverLetterTemplateGenerator';
+import {
+  buildTailoredCvPlainText,
+  exportTailoredCvDocx,
+  exportTailoredCvPdf,
+} from '../utils/tailoredCvExporter';
+import { TailoredCvWorkspace } from './TailoredCvWorkspace';
 
 interface CoverLetterAgentPanelProps {
   user: User;
@@ -182,6 +189,7 @@ export function CoverLetterAgentPanel({
   const [refinementInstruction, setRefinementInstruction] = useState('');
   const [draft, setDraft] = useState<CoverLetterDraft | null>(null);
   const [draftSource, setDraftSource] = useState<DraftSource>('ai');
+  const [activeDoc, setActiveDoc] = useState<'coverLetter' | 'cv'>('coverLetter');
   const [editMode, setEditMode] = useState(false);
 
   const [errorText, setErrorText] = useState('');
@@ -310,6 +318,7 @@ export function CoverLetterAgentPanel({
 
     setDraft(generated);
     setDraftSource('template');
+    setActiveDoc('coverLetter');
     setEditMode(false);
     if (reasonNotice) {
       setFallbackNotice(reasonNotice);
@@ -317,8 +326,8 @@ export function CoverLetterAgentPanel({
       setFallbackNotice('');
       setNoticeText(
         lang === 'id'
-          ? 'Cover letter disusun melalui Mode Template Portofolio dan siap diedit atau diunduh ke PDF & DOCX.'
-          : 'Cover letter generated via Portfolio Template Mode and ready for editing or PDF & DOCX export.',
+          ? 'Cover letter dan CV ATS tersinkron disusun melalui Mode Template Portofolio dan siap diedit atau diunduh ke PDF & DOCX.'
+          : 'Synchronized cover letter and ATS CV generated via Portfolio Template Mode and ready for editing or PDF & DOCX export.',
       );
     }
   };
@@ -352,11 +361,12 @@ export function CoverLetterAgentPanel({
       });
       setDraft(generated);
       setDraftSource('ai');
+      setActiveDoc('coverLetter');
       setEditMode(false);
       setNoticeText(
         lang === 'id'
-          ? 'Cover letter berhasil disesuaikan dengan data portofolio Anda. Anda dapat menyunting langsung atau mengunduh PDF & DOCX.'
-          : 'Cover letter successfully tailored from your portfolio. You can edit directly or export to PDF & DOCX.',
+          ? 'Cover letter dan CV ATS berhasil disesuaikan secara sinkron dengan job requirement & portofolio Anda.'
+          : 'Cover letter and tailored ATS CV successfully synchronized with your job requirement and portfolio.',
       );
     } catch (err) {
       if (err instanceof StaticBackendUnavailableError) {
@@ -405,8 +415,8 @@ export function CoverLetterAgentPanel({
       setRefinementInstruction('');
       setNoticeText(
         lang === 'id'
-          ? 'Draf cover letter berhasil diperbarui sesuai instruksi revisi Anda.'
-          : 'Cover letter draft updated with your refinement instruction.',
+          ? 'Draf cover letter dan CV ATS tersinkron berhasil diperbarui sesuai instruksi revisi Anda.'
+          : 'Synchronized cover letter and tailored ATS CV updated with your refinement instruction.',
       );
     } catch (err) {
       if (err instanceof StaticBackendUnavailableError) {
@@ -431,14 +441,21 @@ export function CoverLetterAgentPanel({
 
   const handleCopyText = async () => {
     if (!draft) return;
-    const plain = buildCoverLetterPlainText(draft, siteProfile);
+    const isCv = activeDoc === 'cv' && Boolean(draft.tailoredCv);
+    const plain = isCv
+      ? buildTailoredCvPlainText(draft, draft.tailoredCv!, siteProfile)
+      : buildCoverLetterPlainText(draft, siteProfile);
     try {
       await navigator.clipboard.writeText(plain);
       setCopied(true);
       setNoticeText(
-        lang === 'id'
-          ? 'Teks cover letter disalin ke clipboard.'
-          : 'Cover letter copied to clipboard.',
+        isCv
+          ? lang === 'id'
+            ? 'Teks CV ATS tersinkron disalin ke clipboard.'
+            : 'Tailored ATS CV copied to clipboard.'
+          : lang === 'id'
+            ? 'Teks cover letter disalin ke clipboard.'
+            : 'Cover letter copied to clipboard.',
       );
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -453,7 +470,10 @@ export function CoverLetterAgentPanel({
   const handleDownloadPdf = () => {
     if (!draft) return;
     setErrorText('');
-    const filename = exportCoverLetterPdf(draft, siteProfile);
+    const isCv = activeDoc === 'cv' && Boolean(draft.tailoredCv);
+    const filename = isCv
+      ? exportTailoredCvPdf(draft, draft.tailoredCv!, siteProfile)
+      : exportCoverLetterPdf(draft, siteProfile);
     setNoticeText(
       lang === 'id'
         ? `File PDF berhasil dibuat (${filename}).`
@@ -461,12 +481,35 @@ export function CoverLetterAgentPanel({
     );
   };
 
+  const handleDownloadBothPdf = () => {
+    if (!draft) return;
+    setErrorText('');
+    const letterFile = exportCoverLetterPdf(draft, siteProfile);
+    if (draft.tailoredCv) {
+      const cvFile = exportTailoredCvPdf(draft, draft.tailoredCv, siteProfile);
+      setNoticeText(
+        lang === 'id'
+          ? `Paket 2 PDF berhasil diunduh: ${letterFile} & ${cvFile}.`
+          : `Downloaded both PDFs: ${letterFile} & ${cvFile}.`,
+      );
+    } else {
+      setNoticeText(
+        lang === 'id'
+          ? `File PDF berhasil dibuat (${letterFile}).`
+          : `PDF exported (${letterFile}).`,
+      );
+    }
+  };
+
   const handleDownloadDocx = async () => {
     if (!draft || exportingDocx) return;
     setErrorText('');
     setExportingDocx(true);
     try {
-      const filename = await exportCoverLetterDocx(draft, siteProfile);
+      const isCv = activeDoc === 'cv' && Boolean(draft.tailoredCv);
+      const filename = isCv
+        ? await exportTailoredCvDocx(draft, draft.tailoredCv!, siteProfile)
+        : await exportCoverLetterDocx(draft, siteProfile);
       setNoticeText(
         lang === 'id'
           ? `File Word DOCX berhasil dibuat (${filename}).`
@@ -540,13 +583,13 @@ export function CoverLetterAgentPanel({
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
             {lang === 'id'
-              ? 'AI Cover Letter Agent'
-              : 'AI Cover Letter Generator'}
+              ? 'AI Cover Letter & CV ATS'
+              : 'AI Cover Letter & ATS CV'}
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300">
             {lang === 'id'
-              ? 'Tempel job requirement lowongan kerja. AI Agent atau Mode Template Portofolio akan memetakan proyek, pengalaman, dan sertifikasi Anda ke surat lamaran siap ekspor PDF & DOCX.'
-              : 'Paste any job requirement. The AI agent or Portfolio Template Mode maps your projects, experience, and credentials into an export-ready PDF & DOCX cover letter.'}
+              ? 'Tempel job requirement lowongan kerja. AI Agent atau Mode Template Portofolio menyusun Cover Letter dan CV ATS secara sinkron berdasarkan proyek, pengalaman, serta sertifikasi Anda—siap ekspor PDF & DOCX.'
+              : 'Paste any job requirement. The AI agent or Portfolio Template Mode builds a synchronized Cover Letter and tailored ATS CV grounded in your portfolio—ready for PDF & DOCX export.'}
           </p>
         </div>
       </div>
@@ -785,11 +828,11 @@ export function CoverLetterAgentPanel({
               <span>
                 {generating
                   ? lang === 'id'
-                    ? 'AI Agent sedang menganalisis & menyusun...'
-                    : 'AI Agent is analyzing & drafting...'
+                    ? 'Menyusun Cover Letter & CV ATS...'
+                    : 'Drafting Cover Letter & ATS CV...'
                   : lang === 'id'
-                    ? 'Buat Cover Letter dengan AI'
-                    : 'Generate Cover Letter with AI'}
+                    ? 'Buat Cover Letter & CV ATS'
+                    : 'Generate Cover Letter & ATS CV'}
               </span>
             </button>
 
@@ -819,13 +862,13 @@ export function CoverLetterAgentPanel({
                 </p>
                 <h2 className="font-display text-xl font-bold text-slate-900 dark:text-white">
                   {lang === 'id'
-                    ? 'Cover Letter Terkalibrasi dengan Portofolio Nyata'
-                    : 'Cover Letter Grounded in Your Real Portfolio'}
+                    ? 'Cover Letter & CV ATS Tersinkron'
+                    : 'Synchronized Cover Letter & ATS CV'}
                 </h2>
                 <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   {lang === 'id'
-                    ? 'Di AI Studio maupun GitHub Pages (dengan proxy Cloudflare Workers), AI Agent membaca portofolio Anda untuk menyusun surat akurat. Jika diakses di hosting statis sebelum proxy terhubung, Mode Template Portofolio otomatis mengambil alih.'
-                    : 'Both in AI Studio and on GitHub Pages (with Cloudflare Workers proxy), the AI agent drafts from your portfolio. If proxy credentials are not yet linked on static hosting, Portfolio Template Mode runs automatically.'}
+                    ? 'Satu kali generate menghasilkan dua dokumen yang selaras (bahasa, posisi target, proyek unggulan, dan kata kunci ATS). Jika backend AI belum aktif, Mode Template Portofolio tetap membuat keduanya secara otomatis.'
+                    : 'One generation creates two aligned documents (same language, target positioning, top projects, and ATS keywords). If the AI proxy is offline, Portfolio Template Mode still generates both automatically.'}
                 </p>
               </div>
 
@@ -836,13 +879,13 @@ export function CoverLetterAgentPanel({
                   </span>
                   <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
                     {lang === 'id'
-                      ? 'Analisis Kualifikasi'
-                      : 'Requirement Matching'}
+                      ? 'Pemetaan Bukti & ATS'
+                      : 'Evidence & Keyword Match'}
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                     {lang === 'id'
-                      ? 'Menemukan kebutuhan inti lowongan dan mencocokkannya dengan bukti proyek yang relevan.'
-                      : 'Extracts key role requirements and pairs them with verifiable project impact.'}
+                      ? 'Menyelaraskan kata kunci lowongan dengan proyek dan pengalaman nyata tanpa mengarang data.'
+                      : 'Aligns job keywords with verified projects and experience with zero fabrication.'}
                   </p>
                 </div>
 
@@ -851,12 +894,12 @@ export function CoverLetterAgentPanel({
                     02
                   </span>
                   <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
-                    {lang === 'id' ? 'Revisi & Edit Bebas' : 'Refine & Direct Edit'}
+                    {lang === 'id' ? 'Edit Surat & CV' : 'Edit Letter & CV'}
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                     {lang === 'id'
-                      ? 'Perbaiki nada atau ubah isi paragraf langsung di layar sebelum mengunduh.'
-                      : 'Iterate with follow-up AI instructions or edit any line directly inline.'}
+                      ? 'Revisi serentak dengan AI atau sunting langsung tiap bagian Cover Letter dan CV ATS.'
+                      : 'Refine both together via AI or edit every Cover Letter and ATS CV section inline.'}
                   </p>
                 </div>
 
@@ -865,12 +908,12 @@ export function CoverLetterAgentPanel({
                     03
                   </span>
                   <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-white">
-                    {lang === 'id' ? 'Ekspor PDF & DOCX' : 'Export PDF & DOCX'}
+                    {lang === 'id' ? 'Ekspor Paket Lengkap' : 'Export Full Packet'}
                   </h3>
                   <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                     {lang === 'id'
-                      ? 'Unduh dokumen surat lamaran siap kirim dengan tata letak profesional A4.'
-                      : 'Download clean A4 PDF and editable Microsoft Word (.docx) files immediately.'}
+                      ? 'Unduh PDF & DOCX masing-masing dokumen atau paket 2 PDF siap kirim sekaligus.'
+                      : 'Download individual PDF & DOCX files or grab both PDFs together in one click.'}
                   </p>
                 </div>
               </div>
@@ -945,6 +988,17 @@ export function CoverLetterAgentPanel({
                     {draft.selectedProjectTitles.join(' · ')}
                   </p>
                 )}
+
+                {draft.tailoredCv && draft.tailoredCv.atsKeywords.length > 0 && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <strong className="text-slate-700 dark:text-slate-200">
+                      {lang === 'id' ? 'Kata kunci ATS sinkron: ' : 'Synced ATS keywords: '}
+                    </strong>
+                    <span className="font-mono text-[11px] text-blue-700 dark:text-lime-400">
+                      {draft.tailoredCv.atsKeywords.join(', ')}
+                    </span>
+                  </p>
+                )}
               </div>
 
               {/* Quick AI Refinement Card (shown when AI mode or proxy configured) */}
@@ -952,8 +1006,8 @@ export function CoverLetterAgentPanel({
                 <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3">
                   <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                     {lang === 'id'
-                      ? 'Instruksi Revisi Lanjutan untuk AI'
-                      : 'Follow-up AI Refinement'}
+                      ? 'Instruksi Revisi Lanjutan (Memperbarui Surat & CV ATS Sekaligus)'
+                      : 'Follow-up AI Refinement (Updates Both Letter & ATS CV)'}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {quickRefinements.map((preset) => (
@@ -1022,8 +1076,53 @@ export function CoverLetterAgentPanel({
                 </div>
               )}
 
-              {/* Action Bar + Letter Workspace */}
+              {/* Action Bar + Synced Document Workspace */}
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+                {/* Document Switcher Strip */}
+                {draft.tailoredCv && (
+                  <div className="px-4 sm:px-6 pt-3.5 pb-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900">
+                    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
+                      <button
+                        type="button"
+                        onClick={() => setActiveDoc('coverLetter')}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          activeDoc === 'coverLetter'
+                            ? 'bg-blue-700 text-white dark:bg-lime-400 dark:text-slate-950 shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Cover Letter</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveDoc('cv')}
+                        className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          activeDoc === 'cv'
+                            ? 'bg-blue-700 text-white dark:bg-lime-400 dark:text-slate-950 shadow-sm'
+                            : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>
+                          {lang === 'id' ? 'CV ATS (Tersinkron)' : 'Tailored ATS CV'}
+                        </span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleDownloadBothPdf}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer"
+                    >
+                      <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {lang === 'id' ? 'Unduh Paket (2 PDF)' : 'Download Both (PDF)'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
                 <div className="p-4 sm:px-6 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50/70 dark:bg-slate-950/60">
                   <div className="inline-flex items-center gap-1 p-1 rounded-lg bg-slate-200/70 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
                     <button
@@ -1050,7 +1149,15 @@ export function CoverLetterAgentPanel({
                       }`}
                     >
                       <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{lang === 'id' ? 'Edit Isi Surat' : 'Edit Letter'}</span>
+                      <span>
+                        {activeDoc === 'cv'
+                          ? lang === 'id'
+                            ? 'Edit Isi CV'
+                            : 'Edit CV'
+                          : lang === 'id'
+                            ? 'Edit Isi Surat'
+                            : 'Edit Letter'}
+                      </span>
                     </button>
                   </div>
 
@@ -1081,7 +1188,9 @@ export function CoverLetterAgentPanel({
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 text-white text-xs font-medium hover:bg-slate-800 dark:hover:bg-slate-700 cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Download PDF</span>
+                      <span>
+                        {activeDoc === 'cv' ? 'PDF CV ATS' : 'Download PDF'}
+                      </span>
                     </button>
                     <button
                       type="button"
@@ -1091,13 +1200,29 @@ export function CoverLetterAgentPanel({
                     >
                       <FileSpreadsheet className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>
-                        {exportingDocx ? 'DOCX...' : 'Download DOCX'}
+                        {exportingDocx
+                          ? 'DOCX...'
+                          : activeDoc === 'cv'
+                            ? 'DOCX CV ATS'
+                            : 'Download DOCX'}
                       </span>
                     </button>
                   </div>
                 </div>
 
-                {editMode ? (
+                {activeDoc === 'cv' && draft.tailoredCv ? (
+                  <TailoredCvWorkspace
+                    draft={draft}
+                    cv={draft.tailoredCv}
+                    siteProfile={siteProfile}
+                    editMode={editMode}
+                    lang={lang}
+                    inputCls={inputCls}
+                    onChangeCv={(nextCv) =>
+                      setDraft({ ...draft, tailoredCv: nextCv })
+                    }
+                  />
+                ) : editMode ? (
                   <div className="p-6 space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       <label className="block space-y-1 text-xs">

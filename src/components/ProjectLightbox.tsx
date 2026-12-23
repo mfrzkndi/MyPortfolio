@@ -6,6 +6,7 @@ import type { PortfolioItem } from '../types/portfolio';
 import { isVideoMedia } from '../utils/media';
 import { MediaPreview } from './MediaPreview';
 import { ProjectVisual } from './ProjectVisual';
+import { RichTextWithLinkPreview } from './RichTextWithLinkPreview';
 
 interface ProjectLightboxProps {
   item: PortfolioItem | null;
@@ -165,7 +166,7 @@ export function ProjectLightbox({ item, lang, onClose }: ProjectLightboxProps) {
           </div>
 
           <div className="text-[15px] leading-relaxed text-slate-700 dark:text-slate-300 whitespace-pre-line">
-            {item.description}
+            <RichTextWithLinkPreview text={item.description} lang={lang} />
           </div>
 
           <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">

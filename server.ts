@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import dns from 'node:dns/promises';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,11 @@ import {
   type FirebaseRuntimeConfig,
   type VerifiedTokenClaims,
 } from './shared/coverLetterAgent.ts';
+import {
+  checkPreviewRateLimit,
+  fetchLinkPreview,
+  isPrivateOrReservedIp,
+} from './shared/linkPreview.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -73,6 +79,35 @@ async function startServer() {
 
       console.error('Cover letter generation error:', msg);
       res.status(status).json({ error: msg });
+    }
+  });
+
+  app.get('/api/link-preview', async (req: Request, res: Response) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+    const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+
+    if (!checkPreviewRateLimit(clientIp)) {
+      res.status(429).json({ error: 'Terlalu banyak permintaan pratinjau tautan.' });
+      return;
+    }
+
+    try {
+      const preview = await fetchLinkPreview(rawUrl, {
+        assertPublicHost: async (hostname: string) => {
+          try {
+            const records = await dns.lookup(hostname, { all: true, verbatim: true });
+            if (!records.length) return false;
+            return records.every((rec) => !isPrivateOrReservedIp(rec.address));
+          } catch {
+            return false;
+          }
+        },
+      });
+      res.setHeader('Cache-Control', preview.fetched ? 'public, max-age=1800' : 'public, max-age=300');
+      res.status(200).json({ preview });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal memuat pratinjau tautan.';
+      res.status(400).json({ error: msg });
     }
   });
 
