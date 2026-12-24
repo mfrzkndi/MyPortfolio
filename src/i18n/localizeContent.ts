@@ -68,26 +68,25 @@ function lookupCachedText(
   cachedTranslations?: ReadonlyMap<string, string>,
 ): string | undefined {
   if (!raw.trim()) return undefined;
-  const key = makeTranslationCacheKey(raw, lang);
-  const direct = cachedTranslations?.get(key) ?? getCachedTranslation(raw, lang);
-  if (direct !== undefined) return direct;
-
-  if (raw.includes('\n')) {
-    const lines = raw.split('\n');
-    let anyHit = false;
-    const mapped = lines.map((line) => {
-      if (!line.trim()) return line;
-      const lKey = makeTranslationCacheKey(line, lang);
-      const hit = cachedTranslations?.get(lKey) ?? getCachedTranslation(line, lang);
-      if (hit !== undefined) {
-        anyHit = true;
-        return hit;
-      }
-      return line;
-    });
-    if (anyHit) return mapped.join('\n');
+  if (!raw.includes('\n')) {
+    if (!shouldAutoTranslate(raw, lang)) return undefined;
+    const key = makeTranslationCacheKey(raw, lang);
+    return cachedTranslations?.get(key) ?? getCachedTranslation(raw, lang);
   }
-  return undefined;
+
+  const lines = raw.split('\n');
+  let anyHit = false;
+  const mapped = lines.map((line) => {
+    if (!line.trim() || !shouldAutoTranslate(line, lang)) return line;
+    const lKey = makeTranslationCacheKey(line, lang);
+    const hit = cachedTranslations?.get(lKey) ?? getCachedTranslation(line, lang);
+    if (hit !== undefined) {
+      anyHit = true;
+      return hit;
+    }
+    return line;
+  });
+  return anyHit ? mapped.join('\n') : undefined;
 }
 
 const SITE_STRING_KEYS: ReadonlyArray<

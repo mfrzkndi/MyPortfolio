@@ -15,6 +15,7 @@ import {
   LogOut,
   Moon,
   Plus,
+  RotateCcw,
   ShieldAlert,
   Sparkles,
   Sun,
@@ -29,6 +30,7 @@ import {
 } from '../firebase';
 import { DEFAULT_SITE_PROFILE } from '../data/defaultPortfolio';
 import {
+  clearTranslationCache,
   getTranslationCacheSnapshot,
   translateDynamicText,
 } from '../i18n/autoTranslate';
@@ -89,6 +91,7 @@ interface AdminDashboardProps {
   onToggleTheme: () => void;
   onBackPublic: () => void;
   onDataChanged: () => Promise<void>;
+  onClearTranslationCache?: () => void;
 }
 
 type AdminTab = 'portfolio' | 'sections' | 'profile' | 'coverLetter';
@@ -152,6 +155,7 @@ export function AdminDashboard({
   onToggleTheme,
   onBackPublic,
   onDataChanged,
+  onClearTranslationCache,
 }: AdminDashboardProps) {
   const t = UI_TEXT[lang];
   const sectionLabels = SECTION_LABELS[lang];
@@ -1161,6 +1165,27 @@ export function AdminDashboard({
             >
               <Download className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t.nav.downloadCvFull}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (onClearTranslationCache) {
+                  onClearTranslationCache();
+                } else {
+                  clearTranslationCache();
+                }
+                setStatusMessage({
+                  type: 'success',
+                  text:
+                    lang === 'id'
+                      ? 'Cache terjemahan lama untuk seluruh konten website telah dihapus. Terjemahan bahasa Inggris akan diperbarui ulang secara otomatis.'
+                      : 'Old translation cache for all website content has been cleared. English translations will be refreshed automatically.',
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-amber-500 dark:hover:border-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{lang === 'id' ? 'Hapus Cache Terjemahan' : 'Clear Translation Cache'}</span>
             </button>
             {preferenceControls}
           </div>

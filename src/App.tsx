@@ -10,6 +10,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { PortfolioView } from './components/PortfolioView';
 import { auth, checkIsAdmin } from './firebase';
 import {
+  clearTranslationCache,
   getTranslationCacheSnapshot,
   translateDynamicText,
 } from './i18n/autoTranslate';
@@ -137,6 +138,17 @@ export default function App() {
     void loadPublicContent();
   }, [loadPublicContent]);
 
+  const handleClearTranslationCache = useCallback(() => {
+    clearTranslationCache();
+    setTranslationRevision((prev) => prev + 1);
+  }, []);
+
+  const handleDataChanged = useCallback(async () => {
+    clearTranslationCache();
+    setTranslationRevision((prev) => prev + 1);
+    await loadPublicContent();
+  }, [loadPublicContent]);
+
   const translationCache = useMemo(
     () => getTranslationCacheSnapshot(),
     [translationRevision],
@@ -206,7 +218,8 @@ export default function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           onBackPublic={() => navigateTo('public')}
-          onDataChanged={loadPublicContent}
+          onDataChanged={handleDataChanged}
+          onClearTranslationCache={handleClearTranslationCache}
         />
       ) : (
         <PortfolioView

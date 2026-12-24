@@ -1,6 +1,7 @@
 import type { Language } from './translations';
 
-const CACHE_STORAGE_KEY = 'portfolio_auto_tr_v1';
+const CACHE_KEY_PREFIX = 'portfolio_auto_tr';
+const CACHE_STORAGE_KEY = 'portfolio_auto_tr_v3';
 const CACHE_MAX_ENTRIES = 450;
 const API_COOLDOWN_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 8_000;
@@ -199,11 +200,39 @@ export function makeTranslationCacheKey(text: string, targetLang: Language): str
   return `${targetLang}:${normalizeCacheText(text)}`;
 }
 
+function purgeStorageTranslationKeys(includeCurrent: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i++) {
+      const key = window.localStorage.key(i);
+      if (!key) continue;
+      if (key.startsWith(CACHE_KEY_PREFIX) && (includeCurrent || key !== CACHE_STORAGE_KEY)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore restricted/private mode storage errors
+  }
+}
+
+export function clearTranslationCache(): void {
+  memoryCache.clear();
+  inflightRequests.clear();
+  cooldownUntil = 0;
+  storageLoaded = true;
+  purgeStorageTranslationKeys(true);
+}
+
 function ensureStorageLoaded(): void {
   if (storageLoaded) return;
   storageLoaded = true;
   if (typeof window === 'undefined') return;
   try {
+    purgeStorageTranslationKeys(false);
     const raw = window.localStorage.getItem(CACHE_STORAGE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as unknown;
@@ -295,6 +324,14 @@ function protectTerms(
     });
   }
 
+  // Preserve bracketed uppercase tags/codes verbatim (e.g. [DATAVERSE], [KPI-01], [ANALYTICS])
+  working = working.replace(/\[([A-Z0-9._\-/]{2,32})\](?!\()/g, (matched, inner: string) => {
+    if (ID_INDICATORS.has(inner.toLowerCase())) return matched;
+    const idx = tokens.length;
+    tokens.push(matched);
+    return `_K${idx}_`;
+  });
+
   // Also protect standalone ALL-CAPS acronyms of 2..6 chars (e.g. KPI, ROI, ERP, SOP)
   working = working.replace(/\b[A-Z]{2,6}\b/g, (matched) => {
     const idx = tokens.length;
@@ -351,6 +388,14 @@ export function shouldAutoTranslate(text: string, targetLang: Language): boolean
   if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return false;
   if (/^[+\d\s().\-/:%×~]+$/.test(trimmed)) return false;
   if (/^No\.?\s*[\d\s./-]+$/i.test(trimmed)) return false;
+
+  // Skip standalone bracketed tags (e.g. [DATAVERSE]) or single ALL-CAPS brand/label tokens
+  if (/^\[[^\]\n]+\]$/.test(trimmed) && scoreLanguageIndicators(trimmed).idScore === 0) {
+    return false;
+  }
+  if (/^[A-Z][A-Z0-9._-]{1,}$/.test(trimmed) && !ID_INDICATORS.has(trimmed.toLowerCase())) {
+    return false;
+  }
 
   // Check if everything in the string is already covered by protected glossary/acronyms
   const { residualLetters } = protectTerms(trimmed, targetLang);
