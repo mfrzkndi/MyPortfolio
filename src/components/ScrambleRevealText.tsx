@@ -75,6 +75,7 @@ export interface ScrambleRevealTextProps {
   scrambledClassName?: string;
   startOffset?: string;
   endOffset?: string;
+  controlledProgress?: number;
 }
 
 /**
@@ -94,6 +95,7 @@ export function ScrambleRevealText({
   scrambledClassName = 'text-slate-400/65 dark:text-slate-500/70',
   startOffset = 'start 95%',
   endOffset = 'start 72%',
+  controlledProgress,
 }: ScrambleRevealTextProps) {
   const prefersReducedMotion = useReducedMotion();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -111,6 +113,9 @@ export function ScrambleRevealText({
 
   // Sync initial scroll progress & guarantee clean 100% completion near page bottom
   useEffect(() => {
+    if (controlledProgress !== undefined) {
+      return;
+    }
     if (prefersReducedMotion) {
       setProgress(1);
       return;
@@ -165,13 +170,19 @@ export function ScrambleRevealText({
       window.removeEventListener('scroll', syncOnScroll);
       window.removeEventListener('resize', syncOnScroll);
     };
-  }, [durationMs, mode, prefersReducedMotion, scrollYProgress, text]);
+  }, [controlledProgress, durationMs, mode, prefersReducedMotion, scrollYProgress, text]);
 
   useMotionValueEvent(scrollYProgress, 'change', (latest) => {
-    if (prefersReducedMotion || mode !== 'scroll') return;
+    if (controlledProgress !== undefined || prefersReducedMotion || mode !== 'scroll') return;
     const boost = getBottomProximityBoost(containerRef.current);
     setProgress(Math.max(0, Math.min(1, Math.max(latest, boost))));
   });
+
+  const effectiveProgress = prefersReducedMotion
+    ? 1
+    : controlledProgress !== undefined
+      ? Math.max(0, Math.min(1, controlledProgress))
+      : progress;
 
   // Optional crisp frontier stipple particle shimmer
   useEffect(() => {
@@ -201,17 +212,17 @@ export function ScrambleRevealText({
     ctx.clearRect(0, 0, cw, ch);
 
     // Particles appear actively during decoding (0.03 .. 0.95)
-    if (progress <= 0.03 || progress >= 0.96) return;
+    if (effectiveProgress <= 0.03 || effectiveProgress >= 0.96) return;
 
     const useLightParticles =
       particleTone === 'light' || document.documentElement.classList.contains('dark');
-    const frontierX = padX + progress * width;
+    const frontierX = padX + effectiveProgress * width;
     const spreadX = Math.max(84, width * 0.38);
     const count = 68;
 
     for (let i = 0; i < count; i++) {
-      const h1 = hashIndex(i, Math.floor(progress * 48));
-      const h2 = hashIndex(i + 97, Math.floor(progress * 24));
+      const h1 = hashIndex(i, Math.floor(effectiveProgress * 48));
+      const h2 = hashIndex(i + 97, Math.floor(effectiveProgress * 24));
       const offsetRatio = ((h1 % 1000) / 1000 - 0.5) * 2;
       const px = frontierX + offsetRatio * spreadX;
       if (px < 0 || px > cw) continue;
@@ -222,7 +233,7 @@ export function ScrambleRevealText({
       const distNorm = Math.abs(px - frontierX) / spreadX;
       const alpha = Math.max(
         0.02,
-        (1 - distNorm) * verticalFade * (1 - Math.abs(progress - 0.5) * 0.65),
+        (1 - distNorm) * verticalFade * (1 - Math.abs(effectiveProgress - 0.5) * 0.65),
       );
       const size = h1 % 3 === 0 ? 2 : 1.4;
 
@@ -237,14 +248,14 @@ export function ScrambleRevealText({
       }
       ctx.fillRect(px, py, size, size);
     }
-  }, [enableParticles, particleTone, prefersReducedMotion, progress, text]);
+  }, [effectiveProgress, enableParticles, particleTone, prefersReducedMotion, text]);
 
   const tokens = useMemo(() => text.split(/(\s+)/), [text]);
   const totalChars = text.length;
-  const resolvedCount = prefersReducedMotion || progress >= 0.95
+  const resolvedCount = prefersReducedMotion || effectiveProgress >= 0.95
     ? totalChars
-    : Math.floor(progress * totalChars);
-  const scrambleStep = Math.floor(progress * 44);
+    : Math.floor(effectiveProgress * totalChars);
+  const scrambleStep = Math.floor(effectiveProgress * 44);
 
   const Tag = as;
   const displayClass = as === 'span' ? 'inline-block' : 'block w-full';
@@ -353,17 +364,15 @@ export function ParticleMorphStatement({
   const prefersReducedMotion = useReducedMotion();
   const sectionRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLParagraphElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const particlesRef = useRef<MorphParticle[]>([]);
   const dimsRef = useRef<{ w: number; h: number }>({ w: 0, h: 0 });
+  const glyphBottomRef = useRef<number | null>(null);
+  const syncProgressRef = useRef<() => void>(() => undefined);
 
   const [progress, setProgress] = useState<number>(() => (prefersReducedMotion ? 1 : 0));
   const [layoutTick, setLayoutTick] = useState(0);
-
-  const { scrollYProgress } = useScroll({
-    target: sectionRef,
-    offset: ['start 94%', 'center 60%'],
-  });
 
   useEffect(() => {
     if (prefersReducedMotion) {
@@ -371,38 +380,58 @@ export function ParticleMorphStatement({
       return;
     }
 
-    const syncSection = () => {
-      const el = sectionRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
+    let rafId = 0;
+
+    const computeAndSet = () => {
+      rafId = 0;
+      const stage = stageRef.current;
+      if (!stage) return;
+
+      const stageRect = stage.getBoundingClientRect();
+      const textBottom = glyphBottomRef.current !== null
+        ? stageRect.top + glyphBottomRef.current
+        : (textRef.current?.getBoundingClientRect().bottom ?? stageRect.bottom);
       const vh = window.innerHeight || 800;
-      const startY = vh * 0.94;
-      const endY = vh * 0.6;
-      const center = rect.top + rect.height * 0.5;
-      let raw = 0;
-      if (center <= endY || rect.top <= endY) {
-        raw = 1;
-      } else if (rect.top < startY) {
-        raw = (startY - rect.top) / Math.max(1, startY - endY);
+
+      // Stay strictly at 0 until the bottom bounding box of Main Particle Text touches viewport bottom
+      if (textBottom > vh) {
+        setProgress(0);
+        return;
       }
-      const boost = getBottomProximityBoost(el);
-      setProgress(Math.max(0, Math.min(1, Math.max(raw, boost))));
+
+      const startY = vh;
+      const endY = vh * 0.52;
+      const travel = Math.max(120, startY - endY);
+      const raw = (startY - textBottom) / travel;
+
+      // Only apply bottom-of-page completion boost after Main Particle Text bottom has entered viewport
+      const doc = document.documentElement;
+      const scrollable = Math.max(0, doc.scrollHeight - vh);
+      const remaining = Math.max(0, scrollable - window.scrollY);
+      const bottomBoost = scrollable <= 0
+        ? 1
+        : remaining <= 200
+          ? Math.max(0, Math.min(1, 1 - remaining / 200))
+          : 0;
+
+      setProgress(Math.max(0, Math.min(1, Math.max(raw, bottomBoost))));
     };
 
-    syncSection();
-    window.addEventListener('scroll', syncSection, { passive: true });
-    window.addEventListener('resize', syncSection, { passive: true });
+    const scheduleSync = () => {
+      if (rafId) return;
+      rafId = requestAnimationFrame(computeAndSet);
+    };
+
+    syncProgressRef.current = computeAndSet;
+    computeAndSet();
+    window.addEventListener('scroll', scheduleSync, { passive: true });
+    window.addEventListener('resize', scheduleSync, { passive: true });
     return () => {
-      window.removeEventListener('scroll', syncSection);
-      window.removeEventListener('resize', syncSection);
+      if (rafId) cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', scheduleSync);
+      window.removeEventListener('resize', scheduleSync);
     };
   }, [prefersReducedMotion, text]);
-
-  useMotionValueEvent(scrollYProgress, 'change', (latest) => {
-    if (prefersReducedMotion) return;
-    const boost = getBottomProximityBoost(sectionRef.current);
-    setProgress(Math.max(0, Math.min(1, Math.max(latest, boost))));
-  });
 
   // Sample glyph silhouette coordinates whenever text/viewport changes
   useEffect(() => {
@@ -452,11 +481,13 @@ export function ParticleMorphStatement({
       // Estimate text horizontal bounds for clean left-to-right charRatio
       const textWidth = Math.min(maxTextWidth, octx.measureText(text).width || width * 0.8);
       const startX = (cw - textWidth) / 2;
+      let maxGlyphY = -1;
 
       for (let y = 0; y < ch; y += step) {
         for (let x = 0; x < cw; x += step) {
           const alpha = imageData[(y * cw + x) * 4 + 3];
           if (alpha > 105) {
+            if (y > maxGlyphY) maxGlyphY = y;
             const idx = nextParticles.length;
             const hA = hashIndex(idx, 11);
             const hB = hashIndex(idx, 37);
@@ -480,7 +511,9 @@ export function ParticleMorphStatement({
         }
       }
 
+      glyphBottomRef.current = maxGlyphY >= 0 ? Math.max(0, Math.min(height, maxGlyphY - padY)) : null;
       particlesRef.current = nextParticles;
+      syncProgressRef.current();
       setLayoutTick((t) => t + 1);
     };
 
@@ -567,9 +600,13 @@ export function ParticleMorphStatement({
 
       <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 space-y-5">
         {eyebrow && (
-          <p className="font-mono text-xs text-blue-700 dark:text-lime-400 text-center tracking-wide">
-            {eyebrow}
-          </p>
+          <ScrambleRevealText
+            as="p"
+            text={eyebrow}
+            controlledProgress={Math.min(1, progress * 1.15)}
+            className="font-mono text-xs text-blue-700 dark:text-lime-400 text-center tracking-wide"
+            scrambledClassName="text-blue-700/45 dark:text-lime-400/45"
+          />
         )}
 
         {/* Pure Particle Morph Stage -> Smooth Reveal of Final Assembled Text */}
@@ -578,6 +615,7 @@ export function ParticleMorphStatement({
           className="relative w-full min-h-[88px] sm:min-h-[136px] md:min-h-[168px] flex items-center justify-center select-none"
         >
           <p
+            ref={textRef}
             aria-hidden="true"
             className="font-display font-extrabold tracking-tight text-center leading-none whitespace-nowrap text-[clamp(1.85rem,7.2vw,5.4rem)] text-slate-900 dark:text-white"
             style={{ opacity: finalTextOpacity }}
@@ -597,9 +635,13 @@ export function ParticleMorphStatement({
         </div>
 
         {caption && (
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 text-center max-w-xl mx-auto">
-            {caption}
-          </p>
+          <ScrambleRevealText
+            as="p"
+            text={caption}
+            controlledProgress={progress}
+            className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 text-center max-w-xl mx-auto"
+            scrambledClassName="text-slate-400/55 dark:text-slate-500/55"
+          />
         )}
       </div>
     </section>
