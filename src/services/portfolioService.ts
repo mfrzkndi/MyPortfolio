@@ -315,6 +315,9 @@ export async function fetchSiteProfile(): Promise<SiteProfile | null> {
       heroCertValue: String(d.heroCertValue ?? defaults.heroCertValue),
       heroStackValue: String(d.heroStackValue ?? defaults.heroStackValue),
       heroBadgeValue: String(d.heroBadgeValue ?? defaults.heroBadgeValue),
+      heroStatementEyebrow: String(d.heroStatementEyebrow ?? defaults.heroStatementEyebrow),
+      heroStatementText: String(d.heroStatementText ?? defaults.heroStatementText),
+      heroStatementCaption: String(d.heroStatementCaption ?? defaults.heroStatementCaption),
       kpis: parseKpis(d.kpis),
       marqueeItems: Array.isArray(d.marqueeItems)
         ? d.marqueeItems.map(String).filter(Boolean)
@@ -364,6 +367,18 @@ export function buildSanitizedSiteProfilePayload(input: SiteProfile) {
     heroCertValue: sanitizeString(input.heroCertValue, SCHEMA_LIMITS.siteProfile.heroFieldMax),
     heroStackValue: sanitizeString(input.heroStackValue, SCHEMA_LIMITS.siteProfile.heroFieldMax),
     heroBadgeValue: sanitizeString(input.heroBadgeValue, SCHEMA_LIMITS.siteProfile.heroBadgeMax),
+    heroStatementEyebrow: sanitizeString(
+      input.heroStatementEyebrow ?? '',
+      SCHEMA_LIMITS.siteProfile.heroStatementEyebrowMax,
+    ),
+    heroStatementText: sanitizeString(
+      input.heroStatementText ?? '',
+      SCHEMA_LIMITS.siteProfile.heroStatementTextMax,
+    ),
+    heroStatementCaption: sanitizeString(
+      input.heroStatementCaption ?? '',
+      SCHEMA_LIMITS.siteProfile.heroStatementCaptionMax,
+    ),
     kpis: cleanKpis,
     marqueeItems: cleanMarquee,
     portfolioHeading: sanitizeString(input.portfolioHeading, SCHEMA_LIMITS.siteProfile.headingMax),

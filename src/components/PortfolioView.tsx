@@ -717,16 +717,16 @@ export function PortfolioView({
 
         {/* [cafeteria]-Inspired Scroll-Progress Particle Morph & Cipher Showcase */}
         <ParticleMorphStatement
-          text={lang === 'id' ? 'DATA KE KEPUTUSAN' : 'DATA TO DECISIONS'}
-          eyebrow={
-            lang === 'id'
-              ? '[DATAVERSE] · RISET OPERASI & ANALITIK'
-              : '[DATAVERSE] · OPERATIONS RESEARCH & ANALYTICS'
+          text={
+            profile.heroStatementText?.trim() ||
+            (lang === 'id' ? 'DATA KE KEPUTUSAN' : 'DATA TO DECISIONS')
           }
+          eyebrow={profile.heroStatementEyebrow ?? ''}
           caption={
-            profile.heroStackValue
+            profile.heroStatementCaption?.trim() ||
+            (profile.heroStackValue
               ? `${profile.heroFocusValue} · ${profile.heroStackValue}`
-              : profile.heroFocusValue
+              : profile.heroFocusValue)
           }
           theme={theme}
         />

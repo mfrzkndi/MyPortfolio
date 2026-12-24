@@ -76,6 +76,9 @@ export const SCHEMA_LIMITS = {
     heroOrgMax: 140,
     heroFieldMax: 100,
     heroBadgeMax: 60,
+    heroStatementEyebrowMax: 140,
+    heroStatementTextMax: 60,
+    heroStatementCaptionMax: 180,
     kpiMaxCount: 6,
     kpiValueMax: 60,
     kpiLabelMax: 160,
@@ -149,6 +152,9 @@ export interface SiteProfile {
   heroCertValue: string;
   heroStackValue: string;
   heroBadgeValue: string;
+  heroStatementEyebrow: string;
+  heroStatementText: string;
+  heroStatementCaption: string;
   kpis: KpiMetric[];
   marqueeItems: string[];
   portfolioHeading: string;

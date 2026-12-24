@@ -170,6 +170,9 @@ export const DEFAULT_SITE_PROFILE_EN: SiteProfile = {
   heroCertValue: 'BNSP Mining Supervisor (POP)',
   heroStackValue: 'SQL · Power BI · Python',
   heroBadgeValue: 'TOEP 510',
+  heroStatementEyebrow: '[DATAVERSE] · OPERATIONS RESEARCH & ANALYTICS',
+  heroStatementText: 'DATA TO DECISIONS',
+  heroStatementCaption: '',
   kpis: [
     {
       value: '~4 Years',

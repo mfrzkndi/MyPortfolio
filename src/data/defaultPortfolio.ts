@@ -31,6 +31,9 @@ export const DEFAULT_SITE_PROFILE: SiteProfile = {
   heroCertValue: 'BNSP POP Pertambangan',
   heroStackValue: 'SQL · Power BI · Python',
   heroBadgeValue: 'TOEP 510',
+  heroStatementEyebrow: '[DATAVERSE] · RISET OPERASI & ANALITIK',
+  heroStatementText: 'DATA KE KEPUTUSAN',
+  heroStatementCaption: '',
   kpis: [
     {
       value: '~4 Tahun',

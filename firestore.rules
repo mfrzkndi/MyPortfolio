@@ -130,7 +130,9 @@ service cloud.firestore {
           'brandName', 'fullName', 'roleTitle', 'headline', 'summary', 'location',
           'publicEmail', 'phoneDisplay', 'linkedinUrl', 'portfolioUrl', 'avatarUrl', 'cvUrl',
           'heroOrgLabel', 'heroFocusValue', 'heroEducationValue', 'heroCertValue',
-          'heroStackValue', 'heroBadgeValue', 'kpis', 'marqueeItems',
+          'heroStackValue', 'heroBadgeValue',
+          'heroStatementEyebrow', 'heroStatementText', 'heroStatementCaption',
+          'kpis', 'marqueeItems',
           'portfolioHeading', 'portfolioSubtitle', 'skillsSubtitle', 'languagesText',
           'contactHeading', 'contactDescription', 'updatedBy', 'updatedAt'
         ])
@@ -152,6 +154,9 @@ service cloud.firestore {
         && (!('heroCertValue' in data) || (data.heroCertValue is string && data.heroCertValue.size() <= 100))
         && (!('heroStackValue' in data) || (data.heroStackValue is string && data.heroStackValue.size() <= 100))
         && (!('heroBadgeValue' in data) || (data.heroBadgeValue is string && data.heroBadgeValue.size() <= 60))
+        && (!('heroStatementEyebrow' in data) || (data.heroStatementEyebrow is string && data.heroStatementEyebrow.size() <= 140))
+        && (!('heroStatementText' in data) || (data.heroStatementText is string && data.heroStatementText.size() <= 60))
+        && (!('heroStatementCaption' in data) || (data.heroStatementCaption is string && data.heroStatementCaption.size() <= 180))
         && (!('kpis' in data) || (data.kpis is list && data.kpis.size() <= 6 && (data.kpis.size() == 0 || isValidKpiItem(data.kpis[0]))))
         && (!('marqueeItems' in data) || (data.marqueeItems is list && data.marqueeItems.size() <= 12 && (data.marqueeItems.size() == 0 || (data.marqueeItems[0] is string && data.marqueeItems[0].size() <= 100))))
         && (!('portfolioHeading' in data) || (data.portfolioHeading is string && data.portfolioHeading.size() <= 140))
@@ -254,7 +259,9 @@ service cloud.firestore {
           'brandName', 'fullName', 'roleTitle', 'headline', 'summary', 'location',
           'publicEmail', 'phoneDisplay', 'linkedinUrl', 'portfolioUrl', 'avatarUrl', 'cvUrl',
           'heroOrgLabel', 'heroFocusValue', 'heroEducationValue', 'heroCertValue',
-          'heroStackValue', 'heroBadgeValue', 'kpis', 'marqueeItems',
+          'heroStackValue', 'heroBadgeValue',
+          'heroStatementEyebrow', 'heroStatementText', 'heroStatementCaption',
+          'kpis', 'marqueeItems',
           'portfolioHeading', 'portfolioSubtitle', 'skillsSubtitle', 'languagesText',
           'contactHeading', 'contactDescription', 'updatedBy', 'updatedAt'
         ]);

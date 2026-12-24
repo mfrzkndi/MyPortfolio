@@ -1854,6 +1854,102 @@ export function AdminDashboard({
                 </div>
               </div>
 
+              {/* Card 1B: Banner Animasi Partikel Hero */}
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-5">
+                <div>
+                  <h2 className="font-display text-lg font-semibold text-slate-900 dark:text-white">
+                    {lang === 'id' ? 'Banner Animasi Partikel Hero' : 'Hero Particle Banner'}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {lang === 'id'
+                      ? 'Mengatur teks label atas, teks utama animasi partikel, dan keterangan bawah pada bagian banner hero. Klik Simpan Seluruh Pengaturan Halaman untuk menerapkan perubahan.'
+                      : 'Controls the eyebrow label, main particle-morph text, and bottom caption on the hero banner. Click Save All Page Settings to apply changes.'}
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <label className="block space-y-1 text-xs">
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      {lang === 'id' ? 'Label Atas (Eyebrow)' : 'Top Label (Eyebrow)'}
+                    </span>
+                    <input
+                      type="text"
+                      value={siteProfile.heroStatementEyebrow ?? ''}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, heroStatementEyebrow: e.target.value })
+                      }
+                      maxLength={SCHEMA_LIMITS.siteProfile.heroStatementEyebrowMax}
+                      placeholder="[DATAVERSE] · RISET OPERASI & ANALITIK"
+                      className={inputCls}
+                    />
+                  </label>
+
+                  <label className="block space-y-1 text-xs">
+                    <span className="flex items-center justify-between gap-2 font-medium text-slate-700 dark:text-slate-300">
+                      <span>{lang === 'id' ? 'Teks Utama Partikel' : 'Main Particle Text'}</span>
+                      <span className="font-mono text-[10px] text-slate-400 dark:text-slate-500 tabular-nums">
+                        {(siteProfile.heroStatementText ?? '').length}/
+                        {SCHEMA_LIMITS.siteProfile.heroStatementTextMax}
+                      </span>
+                    </span>
+                    <input
+                      type="text"
+                      value={siteProfile.heroStatementText ?? ''}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, heroStatementText: e.target.value })
+                      }
+                      maxLength={SCHEMA_LIMITS.siteProfile.heroStatementTextMax}
+                      placeholder={lang === 'id' ? 'DATA KE KEPUTUSAN' : 'DATA TO DECISIONS'}
+                      className={inputCls}
+                    />
+                  </label>
+
+                  <label className="block space-y-1 text-xs md:col-span-2">
+                    <span className="font-medium text-slate-700 dark:text-slate-300">
+                      {lang === 'id' ? 'Keterangan Bawah (Caption)' : 'Bottom Caption'}
+                    </span>
+                    <input
+                      type="text"
+                      value={siteProfile.heroStatementCaption ?? ''}
+                      onChange={(e) =>
+                        setSiteProfile({ ...siteProfile, heroStatementCaption: e.target.value })
+                      }
+                      maxLength={SCHEMA_LIMITS.siteProfile.heroStatementCaptionMax}
+                      placeholder={
+                        siteProfile.heroStackValue
+                          ? `${siteProfile.heroFocusValue} · ${siteProfile.heroStackValue}`
+                          : siteProfile.heroFocusValue
+                      }
+                      className={inputCls}
+                    />
+                    <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                      {lang === 'id'
+                        ? 'Biarkan kosong untuk otomatis menggunakan gabungan Fokus Utama & Stack Inti.'
+                        : 'Leave empty to automatically fall back to Core Focus & Core Stack.'}
+                    </span>
+                  </label>
+                </div>
+
+                {/* Live compact preview */}
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-[#03050c] px-4 py-6 text-center space-y-2">
+                  {(siteProfile.heroStatementEyebrow ?? '').trim() && (
+                    <p className="font-mono text-[10px] sm:text-[11px] tracking-[0.2em] uppercase text-blue-700 dark:text-lime-400 break-words">
+                      {siteProfile.heroStatementEyebrow}
+                    </p>
+                  )}
+                  <p className="font-display font-bold tracking-wider uppercase text-2xl sm:text-3xl text-slate-900 dark:text-white break-words">
+                    {(siteProfile.heroStatementText ?? '').trim() ||
+                      (lang === 'id' ? 'DATA KE KEPUTUSAN' : 'DATA TO DECISIONS')}
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 break-words">
+                    {(siteProfile.heroStatementCaption ?? '').trim() ||
+                      (siteProfile.heroStackValue
+                        ? `${siteProfile.heroFocusValue} · ${siteProfile.heroStackValue}`
+                        : siteProfile.heroFocusValue)}
+                  </p>
+                </div>
+              </div>
+
               {/* Card 2: Kartu KPI */}
               <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-4">
                 <div className="flex items-center justify-between gap-4">
